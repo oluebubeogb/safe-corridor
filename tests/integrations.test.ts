@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   categoryForTrigger, severityFor, externalIncidentId, normalizeIntegrationUrl, integrationEndpoint,
   integrationCoverage, selectIntegrations, buildIncidentPayload, describeIncident, NPF_INTAKE_PATH,
+  testTownFor, buildTestIncidentPayload,
 } from "@/lib/integrations";
 
 describe("agency external platforms: mapping", () => {
@@ -79,5 +80,22 @@ describe("agency external platforms: mapping", () => {
     if (hook.ok) expect(hook.payload).toMatchObject({ trigger: "missing_passenger", status: "acknowledged", createdAt: "2026-01-02T03:04:05.000Z", incidentId: "i1" });
     expect(buildIncidentPayload(inc, {}, "npf").ok).toBe(false);
     expect(describeIncident({ ...inc, description: "x".repeat(3000) }, ctx).length).toBeLessThanOrEqual(2000);
+  });
+
+  it("places a test incident in the covered state, or Abuja for national coverage", () => {
+    expect(testTownFor(["Lagos"]).state).toBe("Lagos");
+    expect(testTownFor(["FCT"]).name).toBe("Abuja");
+    expect(testTownFor([]).name).toBe("Abuja");
+    expect(testTownFor(null).name).toBe("Abuja");
+    const npf = buildTestIncidentPayload("npf", ["Kogi"], "123e4567-e89b-12d3-a456-426614174000", new Date("2026-01-02T03:04:05Z"));
+    expect(npf).toMatchObject({
+      externalIncidentId: "sc-test-123e4567-e89b-12d3-a456-426614174000", category: "OTHER", severity: "LOW",
+      address: "Lokoja, Kogi", latitude: 7.8023, longitude: 6.7333, locationEstimated: false,
+    });
+    expect(String(npf?.description)).toContain("TEST");
+    expect(npf).not.toHaveProperty("trigger");
+    const hook = buildTestIncidentPayload("webhook", ["Lagos"], "123e4567-e89b-12d3-a456-426614174000", new Date("2026-01-02T03:04:05Z"));
+    expect(hook).toMatchObject({ incidentId: "test-123e4567-e89b-12d3-a456-426614174000", trigger: "other", status: "open", createdAt: "2026-01-02T03:04:05.000Z" });
+    expect(buildTestIncidentPayload("other", [], "x")).toBeNull();
   });
 });

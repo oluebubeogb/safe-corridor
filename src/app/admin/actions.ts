@@ -17,7 +17,7 @@ import { invalidateFeed } from "@/lib/liveMap";
 import type { ActionResult } from "@/components/admin/ActionForm";
 import { ATTRIBUTION_MAX, sanitizeAttribution } from "@/lib/map/attribution";
 import { encrypt } from "@/lib/crypto";
-import { normalizeIntegrationUrl } from "@/lib/integrations";
+import { normalizeIntegrationUrl, sendTestIncident } from "@/lib/integrations";
 
 const ROLES = ["owner_admin", "control_operator", "park_clerk", "driver", "agency_officer", "central_operator", "corridor_admin", "park_manager", "finance"] as const;
 /** "government" creates a Government trips group: a fleet organisation with its own staff, vehicles, trips and convoys. */
@@ -391,7 +391,7 @@ export async function addAgencyIntegration(id: string, _: ActionResult, fd: Form
   });
   await audit(v.user.id, "agency_integration_add", "tenant", id, `${name} (${provider}) ${url.value} [${states.join(", ")}]`, await clientIp());
   revalidatePath(`/admin/orgs/${id}`);
-  return { ok: `${name} connected. Incidents shared with this agency will be posted there too.` };
+  return { ok: `${name} connected.` };
 }
 
 export async function setAgencyIntegrationActive(id: string, integrationId: string, active: boolean, _: ActionResult): Promise<ActionResult> {
@@ -403,7 +403,7 @@ export async function setAgencyIntegrationActive(id: string, integrationId: stri
   if (!rows.length) return fail("Platform not found.");
   await audit(v.user.id, active ? "agency_integration_enable" : "agency_integration_disable", "tenant", id, rows[0]!.name, await clientIp());
   revalidatePath(`/admin/orgs/${id}`);
-  return { ok: active ? `${rows[0]!.name} switched on.` : `${rows[0]!.name} switched off. New incidents are not posted there.` };
+  return { ok: active ? `${rows[0]!.name} switched on.` : `${rows[0]!.name} switched off.` };
 }
 
 export async function deleteAgencyIntegration(id: string, integrationId: string, _: ActionResult): Promise<ActionResult> {
@@ -416,6 +416,26 @@ export async function deleteAgencyIntegration(id: string, integrationId: string,
   await audit(v.user.id, "agency_integration_remove", "tenant", id, rows[0]!.name, await clientIp());
   revalidatePath(`/admin/orgs/${id}`);
   return { ok: `${rows[0]!.name} removed.` };
+}
+
+/** Sends a test incident to one target now, using a town in the state it covers (Abuja for national). */
+export async function testAgencyIntegration(id: string, integrationId: string, _: ActionResult): Promise<ActionResult> {
+  const v = await viewer();
+  if (!isSuper(v)) return fail("Only the super admin can change external platforms.");
+  if (!(await agencyTenant(id))) return fail("Not an agency.");
+  const [ig] = await db.select().from(schema.agencyIntegrations)
+    .where(and(eq(schema.agencyIntegrations.id, integrationId), eq(schema.agencyIntegrations.agencyTenantId, id)));
+  if (!ig) return fail("Platform not found.");
+  if (!ig.active) return fail("Switch the platform on first.");
+  const r = await sendTestIncident(ig);
+  if (!r.ok) {
+    await audit(v.user.id, "agency_integration_test", "tenant", id, `${ig.name}: failed: ${r.error}`.slice(0, 300), await clientIp());
+    revalidatePath(`/admin/orgs/${id}`);
+    return fail(r.error);
+  }
+  await audit(v.user.id, "agency_integration_test", "tenant", id, `${ig.name}: test near ${r.town}${r.reference ? ` (${r.reference})` : ""}`, await clientIp());
+  revalidatePath(`/admin/orgs/${id}`);
+  return { ok: `Test sent near ${r.town}${r.reference ? ` (${r.reference})` : ""}.` };
 }
 
 /** Simulation On/Off (super admin only). Needs an explicit confirmation; audited; the live map and control room pick it up at once. */

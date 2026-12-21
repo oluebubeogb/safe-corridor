@@ -1,9 +1,10 @@
+import { randomUUID } from "crypto";
 import { and, eq, lte, lt } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { decrypt } from "./crypto";
 import { appendEvent } from "./incidents";
 import { TRIGGER_LABEL } from "./incidentMeta";
-import { nearestTown } from "./towns";
+import { nearestTown, TOWNS } from "./towns";
 import type { Trigger } from "./rules";
 
 /**
@@ -152,6 +153,34 @@ export function buildIncidentPayload(i: IncidentLike, ctx: IncidentContext, prov
   return { ok: true, payload };
 }
 
+/** Town used by a test incident: the first covered state, or Abuja (FCT) for national coverage. */
+export function testTownFor(coverageStates?: string[] | null) {
+  const first = (coverageStates ?? []).map((s) => s.trim().toLowerCase()).find(Boolean);
+  const match = first ? TOWNS.find((t) => t.state.toLowerCase() === first) : undefined;
+  return match ?? TOWNS.find((t) => t.name === "Abuja")!;
+}
+
+/** Test incident body: LOW/OTHER, clearly marked as a test, placed in the target's covered state. */
+export function buildTestIncidentPayload(provider: string, coverageStates: string[] | null | undefined, id: string, at = new Date()): Record<string, unknown> | null {
+  if (provider !== "npf" && provider !== "webhook") return null;
+  const town = testTownFor(coverageStates);
+  const [lon, lat] = town.at;
+  const payload: Record<string, unknown> = {
+    externalIncidentId: `sc-test-${id}`,
+    category: "OTHER",
+    severity: "LOW",
+    description: `Safe Corridor TEST incident (connection check). No action is needed. Location: ${town.name}, ${town.state}. Ref: test-${id.slice(0, 8)}.`,
+    latitude: lat, longitude: lon, address: `${town.name}, ${town.state}`, locationEstimated: false,
+  };
+  if (provider === "webhook") {
+    payload.incidentId = `test-${id}`;
+    payload.trigger = "other";
+    payload.status = "open";
+    payload.createdAt = at.toISOString();
+  }
+  return payload;
+}
+
 type IncidentRow = {
   id: string; tenantId: string; vehicleId: string; tripId: string | null; trigger: string; severity: string;
   status: string; description: string | null; lat: number | null; lon: number | null; createdAt: Date;
@@ -281,6 +310,47 @@ export async function deliverAgencyDelivery(deliveryId: string): Promise<"sent" 
     return "sent";
   }
   return finishFailed(res.status, `HTTP ${res.status}${text ? `: ${text.replace(/\s+/g, " ").trim().slice(0, 180)}` : ""}`, storedResponse);
+}
+
+export type TestIncidentResult =
+  | { ok: true; status: number; duplicate: boolean; reference: string | null; town: string }
+  | { ok: false; error: string };
+
+function remoteMessage(body: Record<string, unknown>, text: string): string {
+  const m = body.message;
+  const raw = Array.isArray(m) ? m.map(String).join("; ") : typeof m === "string" ? m : typeof body.error === "string" ? body.error : text.replace(/<[^>]*>/g, " ");
+  return raw.replace(/\s+/g, " ").trim().slice(0, 200);
+}
+
+/** Sends one test incident to a target now (not queued) and returns the platform's answer. */
+export async function sendTestIncident(ig: { provider: string; baseUrl: string; tokenEnc: string; coverageStates?: string[] | null }): Promise<TestIncidentResult> {
+  const payload = buildTestIncidentPayload(ig.provider, ig.coverageStates, randomUUID());
+  if (!payload) return { ok: false, error: `Unknown platform type: ${ig.provider}` };
+  const town = testTownFor(ig.coverageStates);
+  const where = `${town.name}, ${town.state}`;
+  let token = "";
+  try { token = decrypt(ig.tokenEnc); } catch { token = ""; }
+  if (!token) return { ok: false, error: "The stored token cannot be read. Check DATA_ENCRYPTION_KEY and save the token again." };
+  let res: Response;
+  try {
+    res = await fetch(integrationEndpoint(ig), {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(12_000),
+    });
+  } catch (e) {
+    return { ok: false, error: `Could not reach the platform: ${e instanceof Error ? e.message : String(e)}` };
+  }
+  const text = await res.text().catch(() => "");
+  let body: Record<string, unknown> = {};
+  try { const parsed = text ? JSON.parse(text) : null; if (parsed && typeof parsed === "object") body = parsed as Record<string, unknown>; } catch { /* not JSON */ }
+  if (!res.ok) {
+    const detail = remoteMessage(body, text);
+    return { ok: false, error: `Platform refused the test (HTTP ${res.status})${detail ? `: ${detail}` : ""}` };
+  }
+  const reference = typeof body.reference === "string" ? body.reference.slice(0, 120) : typeof body.incidentId === "string" ? body.incidentId.slice(0, 120) : null;
+  return { ok: true, status: res.status, duplicate: body.duplicate === true, reference, town: where };
 }
 
 /** Worker step: re-queue stale claims, then post due deliveries. Returns how many were processed. */
