@@ -61,7 +61,7 @@ export async function owningRoomFor(controlRoom: string, tenantId: string): Prom
 }
 
 /** Creates an incident, or adds to the open one for the same trip and trigger (no duplicate alarms). */
-export async function raiseIncident(a: { tripId: string | null; vehicleId: string; tenantId: string; trigger: Trigger; lat?: number | null; lon?: number | null; data?: Record<string, unknown>; actorUserId?: string | null; silent?: boolean; severity?: "low" | "medium" | "high" }) {
+export async function raiseIncident(a: { tripId: string | null; vehicleId: string; tenantId: string; trigger: Trigger; lat?: number | null; lon?: number | null; data?: Record<string, unknown>; actorUserId?: string | null; silent?: boolean; severity?: "low" | "medium" | "high"; description?: string | null }) {
   const conds = [eq(schema.incidents.vehicleId, a.vehicleId), eq(schema.incidents.trigger, a.trigger), inArray(schema.incidents.status, [...ACTIVE])];
   const [existing] = await db.select().from(schema.incidents).where(and(...conds)).limit(1);
   if (existing) {
@@ -75,7 +75,7 @@ export async function raiseIncident(a: { tripId: string | null; vehicleId: strin
   const silent = a.silent ?? (a.trigger === "duress" || a.trigger === "panic");
   const [inc] = await db.insert(schema.incidents).values({
     tenantId: a.tenantId, tripId: a.tripId, vehicleId: a.vehicleId, trigger: a.trigger, severity: a.severity ?? SEVERITY[a.trigger],
-    silent, owningRoom, ackDeadline: new Date(Date.now() + s.ackSeconds * 1000), lat: a.lat ?? null, lon: a.lon ?? null,
+    silent, owningRoom, ackDeadline: new Date(Date.now() + s.ackSeconds * 1000), lat: a.lat ?? null, lon: a.lon ?? null, description: a.description ?? null,
   }).returning();
   await appendEvent(inc.id, "raised", a.actorUserId ?? null, TRIGGER_LABEL[a.trigger], { ...a.data, owningRoom, lat: a.lat, lon: a.lon });
   await afterIncident(inc.id, true);
@@ -151,6 +151,7 @@ export async function handoff(id: string, agencyTenantId: string, userId: string
   const where = i.lat != null && i.lon != null ? nearestTown([i.lon, i.lat]) : null;
   await appendEvent(id, "agency_handoff", userId, note ?? `Handed to ${ag.name}`, { agency: ag.name, near: where ? `${where.name}, ${where.state}` : null });
   if (ag.phone) await enqueue({ to: ag.phone, purpose: "agency_handoff", incidentId: id, body: `Safe Corridor incident ${id.slice(0, 8)} handed to ${ag.name}${where ? ` near ${where.name}` : ""}. Open the agency room.` });
+  try { const { queueAgencyIntegrations } = await import("./integrations"); await queueAgencyIntegrations(id, agencyTenantId); } catch (e) { console.error("[incident] external platform queue failed", e); }
 }
 
 export async function closeIncident(id: string, userId: string, outcome: string) {
@@ -190,7 +191,7 @@ export async function raiseManual(a: {
   if (!trip) throw new Error("Trip not found");
   const r = await raiseIncident({
     tripId: trip.id, vehicleId: trip.vehicleId, tenantId: trip.tenantId, trigger: a.trigger,
-    lat: a.lat ?? trip.lastLat, lon: a.lon ?? trip.lastLon, actorUserId: a.actorUserId, silent: false,
+    lat: a.lat ?? trip.lastLat, lon: a.lon ?? trip.lastLon, actorUserId: a.actorUserId, silent: false, description: a.description ?? null,
     data: { reportedBy: a.reportedBy, description: a.description ?? null, manual: true },
   });
   if (r.created) {

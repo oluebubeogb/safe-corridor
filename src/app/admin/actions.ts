@@ -16,6 +16,8 @@ import { switchSimulation } from "@/lib/demo";
 import { invalidateFeed } from "@/lib/liveMap";
 import type { ActionResult } from "@/components/admin/ActionForm";
 import { ATTRIBUTION_MAX, sanitizeAttribution } from "@/lib/map/attribution";
+import { encrypt } from "@/lib/crypto";
+import { normalizeIntegrationUrl } from "@/lib/integrations";
 
 const ROLES = ["owner_admin", "control_operator", "park_clerk", "driver", "agency_officer", "central_operator", "corridor_admin", "park_manager", "finance"] as const;
 /** "government" creates a Government trips group: a fleet organisation with its own staff, vehicles, trips and convoys. */
@@ -359,6 +361,61 @@ export async function saveAgencyProfile(id: string, _: ActionResult, fd: FormDat
   await audit(v.user.id, "agency_feed_update", "tenant", id, `${kind || "none"} [${states.join(", ")}]`, await clientIp());
   revalidatePath(`/admin/orgs/${id}`);
   return { ok: "Saved." };
+}
+
+/* ---------------- External agency platforms ---------------- */
+
+async function agencyTenant(id: string) {
+  const [t] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, id));
+  return t && t.type === "agency" ? t : null;
+}
+
+/** Connect an external platform (NPF ERP or another agency platform) to an agency. The bearer token is stored encrypted and never shown again. */
+export async function addAgencyIntegration(id: string, _: ActionResult, fd: FormData): Promise<ActionResult> {
+  const v = await viewer();
+  if (!isSuper(v)) return fail("Only the super admin can change external platforms.");
+  if (!(await agencyTenant(id))) return fail("Not an agency.");
+  const name = String(fd.get("name") ?? "").trim().slice(0, 80);
+  if (name.length < 2) return fail("Give the platform a name (2–80 characters).");
+  const provider = String(fd.get("provider") ?? "");
+  if (provider !== "npf" && provider !== "webhook") return fail("Pick a platform type.");
+  const url = normalizeIntegrationUrl(String(fd.get("baseUrl") ?? ""), provider);
+  if (!url.ok) return fail(url.error);
+  const token = String(fd.get("token") ?? "").trim();
+  if (token.length < 8 || token.length > 500) return fail("Paste the bearer token issued by the agency platform.");
+  const rawStates = String(fd.get("coverageStates") ?? "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 40);
+  const states: string[] = [];
+  for (const r of rawStates) { const g = checkStateLga(r); if (!g.ok) return fail(g.error); if (g.state && !states.includes(g.state)) states.push(g.state); }
+  await db.insert(schema.agencyIntegrations).values({
+    agencyTenantId: id, name, provider, baseUrl: url.value, tokenEnc: encrypt(token), coverageStates: states, createdBy: v.user.id,
+  });
+  await audit(v.user.id, "agency_integration_add", "tenant", id, `${name} (${provider}) ${url.value} [${states.join(", ")}]`, await clientIp());
+  revalidatePath(`/admin/orgs/${id}`);
+  return { ok: `${name} connected. Incidents shared with this agency will be posted there too.` };
+}
+
+export async function setAgencyIntegrationActive(id: string, integrationId: string, active: boolean, _: ActionResult): Promise<ActionResult> {
+  const v = await viewer();
+  if (!isSuper(v)) return fail("Only the super admin can change external platforms.");
+  if (!(await agencyTenant(id))) return fail("Not an agency.");
+  const rows = await db.update(schema.agencyIntegrations).set({ active, updatedAt: new Date() })
+    .where(and(eq(schema.agencyIntegrations.id, integrationId), eq(schema.agencyIntegrations.agencyTenantId, id))).returning({ name: schema.agencyIntegrations.name });
+  if (!rows.length) return fail("Platform not found.");
+  await audit(v.user.id, active ? "agency_integration_enable" : "agency_integration_disable", "tenant", id, rows[0]!.name, await clientIp());
+  revalidatePath(`/admin/orgs/${id}`);
+  return { ok: active ? `${rows[0]!.name} switched on.` : `${rows[0]!.name} switched off. New incidents are not posted there.` };
+}
+
+export async function deleteAgencyIntegration(id: string, integrationId: string, _: ActionResult): Promise<ActionResult> {
+  const v = await viewer();
+  if (!isSuper(v)) return fail("Only the super admin can change external platforms.");
+  if (!(await agencyTenant(id))) return fail("Not an agency.");
+  const rows = await db.delete(schema.agencyIntegrations)
+    .where(and(eq(schema.agencyIntegrations.id, integrationId), eq(schema.agencyIntegrations.agencyTenantId, id))).returning({ name: schema.agencyIntegrations.name });
+  if (!rows.length) return fail("Platform not found.");
+  await audit(v.user.id, "agency_integration_remove", "tenant", id, rows[0]!.name, await clientIp());
+  revalidatePath(`/admin/orgs/${id}`);
+  return { ok: `${rows[0]!.name} removed.` };
 }
 
 /** Simulation On/Off (super admin only). Needs an explicit confirmation; audited; the live map and control room pick it up at once. */

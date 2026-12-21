@@ -16,6 +16,7 @@ import { hasPostgis, hasTimescale } from "@/lib/geoDb";
 import { runAiTick } from "@/lib/ai/worker";
 import { runPrivateTrips } from "@/lib/privateTrips";
 import { escalateTravellerAlerts, pruneZoneState, runGeofenceTick } from "@/lib/geofence";
+import { flushAgencyDeliveries } from "@/lib/integrations";
 
 const TICK_MS = Number(process.env.WORKER_TICK_MS ?? 10_000);
 /** Tick length when nobody is watching and nothing real is happening (WORKER_IDLE_TICK_MS, default 60 s, never below TICK_MS). */
@@ -49,6 +50,8 @@ async function tick(watched: boolean) {
   const missing = await step("missing passengers", () => runMissingPassengers());
   await step("holds", () => expireHolds());
   const sent = await step("outbox", () => flushOutbox());
+  const posted = await step("agency platforms", () => flushAgencyDeliveries());
+  if (posted) console.log(`[worker] agency platform deliveries processed=${posted}`);
   const stl = await step("settlement", () => runDailySettlement());
   if (Date.now() - lastSchedules > 5 * 60_000) { lastSchedules = Date.now(); const n = await step("schedules", () => generateScheduledTrips()); if (n) console.log(`[worker] scheduled trips created=${n}`); }
   if (Date.now() - lastRetention > 6 * 3_600_000) { lastRetention = Date.now(); const r = await step("retention", () => runRetention()); console.log("[worker] retention", r); }

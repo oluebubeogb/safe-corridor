@@ -40,14 +40,21 @@ export async function autoFeedAgencies(incidentId: string) {
   const targets = autoFeed ? feedTargets(i.trigger, i.severity, town?.state ?? null, agencies) : [];
   if (corridor) for (const a of agencies) if (a.agencyKind === "frsc" && !targets.some((t) => t.id === a.id)) targets.push(a);
   let n = 0;
+  const fed: string[] = [];
   for (const a of targets) {
     const ins = await db.insert(schema.agencyGrants).values({ incidentId, agencyTenantId: a.id, grantedBy: null, source: "auto", expiresAt: new Date(Date.now() + 48 * 3_600_000) }).onConflictDoNothing().returning();
     if (!ins.length) continue;
     n++;
+    fed.push(a.id);
     if (!i.agencyTenantId) await db.update(schema.incidents).set({ agencyTenantId: a.id }).where(eq(schema.incidents.id, incidentId));
     const onCorridor = corridor && a.agencyKind === "frsc" ? ` (FRSC critical corridor ${corridor.n}: ${corridor.name})` : "";
     await appendEvent(incidentId, "agency_feed", null, `Automatic alert to ${a.name}${onCorridor}`, { agency: a.name, kind: a.agencyKind, near: town ? `${town.name}, ${town.state}` : null, corridor: corridor?.key ?? null });
     if (a.phone) await enqueue({ to: a.phone, purpose: "agency_feed", incidentId, body: `Safe Corridor ${TRIGGER_LABEL[i.trigger as Trigger]} (${i.severity})${town ? ` near ${town.name}, ${town.state}` : ""}${corridor ? ` on critical corridor ${corridor.n}` : ""}. Ref ${incidentId.slice(0, 8)}. Open the agency room.` });
+  }
+  // Queue the same incident for any external platform this agency runs (for example the NPF ERP). The worker posts it.
+  for (const agencyId of fed) {
+    try { const { queueAgencyIntegrations } = await import("./integrations"); await queueAgencyIntegrations(incidentId, agencyId); }
+    catch (e) { console.error("[agency] external platform queue failed", e); }
   }
   return n;
 }

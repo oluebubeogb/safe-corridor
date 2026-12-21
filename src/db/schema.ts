@@ -449,6 +449,51 @@ export const agencyGrants = pgTable("agency_grants", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.incidentId, t.agencyTenantId] })]);
 
+/** External agency platforms (for example the NPF ERP) that receive incidents shared with an agency. One agency can have several targets (one per command scope). */
+export const agencyIntegrations = pgTable("agency_integrations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  agencyTenantId: uuid("agency_tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  /** Label shown to admins, e.g. "NPF ERP — national command". */
+  name: text("name").notNull(),
+  /** npf = Nigeria Police partner intake API (POST /integrations/v1/incidents); webhook = another agency platform with the same JSON. */
+  provider: text("provider").notNull().default("npf"),
+  /** NPF: API origin (the intake path is added). Webhook: the full HTTPS endpoint. */
+  baseUrl: text("base_url").notNull(),
+  /** Bearer token, AES-GCM encrypted. Never shown again after saving. */
+  tokenEnc: text("token_enc").notNull(),
+  /** States this target covers (empty = national). For npf, FCT also means national (NPF command scope). */
+  coverageStates: jsonb("coverage_states").$type<string[]>().notNull().default([]),
+  active: boolean("active").notNull().default(true),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("agency_integrations_agency").on(t.agencyTenantId, t.active)]);
+
+/** One outbound post of an incident to an agency's external platform. Unique per incident and target so retries stay idempotent. */
+export const agencyDeliveries = pgTable("agency_deliveries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  incidentId: uuid("incident_id").notNull().references(() => incidents.id, { onDelete: "cascade" }),
+  integrationId: uuid("integration_id").notNull().references(() => agencyIntegrations.id, { onDelete: "cascade" }),
+  agencyTenantId: uuid("agency_tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  /** Stable ID sent as externalIncidentId ("sc-" + incident id). Never changes, so a retry is safe. */
+  externalId: text("external_id").notNull(),
+  /** Exact JSON body sent; reused on every retry so the remote platform sees an identical payload. */
+  requestBody: jsonb("request_body").notNull(),
+  /** pending | sending | sent | failed */
+  status: text("status").notNull().default("pending"),
+  attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+  httpStatus: integer("http_status"),
+  /** Remote platform's incident id and reference (NPF: incidentId, reference). */
+  remoteId: text("remote_id"),
+  remoteRef: text("remote_ref"),
+  response: jsonb("response"),
+  lastError: text("last_error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+}, (t) => [uniqueIndex("agency_deliveries_incident_target").on(t.incidentId, t.integrationId), index("agency_deliveries_due").on(t.status, t.nextAttemptAt)]);
+
 /** Platform-wide settings edited by the super admin. Env vars are the defaults; a row here overrides them. */
 export const platformSettings = pgTable("platform_settings", {
   key: text("key").primaryKey(),

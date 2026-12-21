@@ -4,16 +4,17 @@ import { pageSlice } from "@/lib/paging";
 import { DrillNumber } from "@/components/ui/Drill";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { asc, eq } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
 import { canAdminTenant, canAdminister } from "@/lib/permissions";
 import { settingsOf } from "@/lib/rules";
 import { getSettings, getVerificationSettings } from "@/lib/settings";
 import { AGENCY_KINDS } from "@/lib/agency";
+import { INTEGRATION_PROVIDERS, integrationEndpoint, type IntegrationProvider } from "@/lib/integrations";
 import { AdminPage, Panel, Badge, Field, ROLE_LABEL, TYPE_LABEL, InfoTip } from "@/components/admin/ui";
 import { ActionForm } from "@/components/admin/ActionForm";
-import { saveTenantRules, setOrgStatus, updateOrg, saveAgencyProfile, savePilot } from "../../actions";
+import { saveTenantRules, setOrgStatus, updateOrg, saveAgencyProfile, savePilot, addAgencyIntegration, setAgencyIntegrationActive, deleteAgencyIntegration } from "../../actions";
 import { StatePicker, StateMultiPicker } from "@/components/geo/StatePicker";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +34,9 @@ export default async function OrgPage({ params, searchParams }: { params: Promis
     getSettings(),
   ]);
   const s = settingsOf(t.settings, ps.defaultAckSeconds);
+  const integrations = t.type === "agency" && v.isSuperAdmin
+    ? await db.select().from(schema.agencyIntegrations).where(eq(schema.agencyIntegrations.agencyTenantId, id)).orderBy(desc(schema.agencyIntegrations.createdAt))
+    : [];
   const operator = t.type !== "agency" && t.type !== "platform";
   return (
     <AdminPage v={v} active="/admin/orgs" title={t.name} back={{ fallback: "/admin/orgs", label: "Organisations" }}
@@ -88,6 +92,37 @@ export default async function OrgPage({ params, searchParams }: { params: Promis
               <Field label="Agency kind"><select name="agencyKind" defaultValue={t.agencyKind ?? ""} className="dark-field"><option value="">Not set (no automatic feed)</option>{Object.entries(AGENCY_KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
               <Field label="States covered (blank = national)"><StateMultiPicker name="coverageStates" defaultValue={t.coverageStates ?? []} /></Field>
               <div className="flex items-end"><button className="btn btn-mint btn-sm">Save</button></div>
+            </ActionForm>
+          </Panel>
+        )}
+        {t.type === "agency" && v.isSuperAdmin && (
+          <Panel title="External agency platforms" info={{ text: "When an incident is shared with this agency (automatic feed or manual handoff), the same incident is posted to its external platform. NPF uses POST /integrations/v1/incidents with a bearer token. Other platforms get the same JSON at the URL you set. Retries reuse the same external ID. No passenger names, phones or NIN are sent.", doc: "incidents#agency-sharing" }}>
+            {integrations.length > 0 && (
+              <div className="mb-4 grid gap-2">
+                {integrations.map((ig) => (
+                  <div key={ig.id} className="rounded-xl border border-line p-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium">{ig.name}</span>
+                      <Badge tone={ig.active ? "ok" : "mute"}>{ig.active ? "On" : "Off"}</Badge>
+                      <Badge tone="mute">{INTEGRATION_PROVIDERS[ig.provider as IntegrationProvider] ?? ig.provider}</Badge>
+                      <div className="ml-auto flex gap-2">
+                        <ActionForm action={setAgencyIntegrationActive.bind(null, t.id, ig.id, !ig.active)} compact><button className="btn btn-ghost btn-sm">{ig.active ? "Switch off" : "Switch on"}</button></ActionForm>
+                        <ActionForm action={deleteAgencyIntegration.bind(null, t.id, ig.id)} confirm={`Remove ${ig.name}? Incidents already posted stay there.`} compact><button className="btn btn-ghost btn-sm">Remove</button></ActionForm>
+                      </div>
+                    </div>
+                    <p className="mt-1 break-all text-xs text-snow/50">{integrationEndpoint(ig)}</p>
+                    <p className="mt-1 text-xs text-snow/50">{ig.coverageStates.length ? `States: ${ig.coverageStates.join(", ")}` : "National (all states)"}{ig.provider === "npf" && ig.coverageStates.some((x) => x.toLowerCase() === "fct") ? " · FCT = national for NPF" : ""}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+            <ActionForm action={addAgencyIntegration.bind(null, t.id)} className="grid gap-3 sm:grid-cols-2">
+              <Field label="Platform name"><input name="name" required maxLength={80} placeholder="e.g. NPF ERP — national command" className="dark-field" /></Field>
+              <Field label="Platform type"><select name="provider" defaultValue="npf" className="dark-field">{Object.entries(INTEGRATION_PROVIDERS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+              <Field label="API address" className="sm:col-span-2"><input name="baseUrl" required placeholder="https://api.npf.beuden.com.ng" className="dark-field" /><span className="mt-1 block text-[11px] text-snow/40">NPF: API origin (path is added). Other platform: full HTTPS URL.</span></Field>
+              <Field label="Bearer token"><input name="token" type="password" required autoComplete="off" placeholder="Token issued by the agency platform" className="dark-field" /><span className="mt-1 block text-[11px] text-snow/40">Stored encrypted. It is never shown again.</span></Field>
+              <Field label="States covered (blank = national)"><StateMultiPicker name="coverageStates" /><span className="mt-1 block text-[11px] text-snow/40">State target wins for its state; else national. For NPF, FCT means national.</span></Field>
+              <div className="sm:col-span-2"><button className="btn btn-mint btn-sm">Add external platform</button></div>
             </ActionForm>
           </Panel>
         )}

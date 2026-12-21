@@ -21,6 +21,8 @@ The incident timeline is a hash chain: each entry is linked to the one before, a
 ## Agency sharing {#agency-sharing}
 High-severity incidents of the matching kind, in the covered states, are shared with an agency automatically. Sharing is incident-scoped: an officer sees an incident only while it is shared with their agency (48 hours, or until it is closed), and every view is logged. Agency briefs contain no names, phones or NIN.
 
+An agency can also have an external platform (for example the Nigeria Police NPF ERP). When an incident is shared with that agency, Safe Corridor posts it to every matching platform target too. NPF receives `POST /integrations/v1/incidents` with a bearer token; another platform receives the same JSON at the HTTPS address set for it. A state target wins for its state, otherwise the national target is used. For NPF, FCT means national. The external incident ID is stable and retries send the same JSON, so the platform can ignore duplicates. Only the trigger, severity, location, operator, vehicle, trip code and incident report are sent, never passenger names, phones or NIN. The timeline shows when the post succeeded or failed.
+
 ## Proximity alerts {#proximity-alerts}
 When a panic, duress, security, crash or staff-confirmed incident happens, drivers of other active trips nearby, or heading towards it on the same corridor, get an alert they must acknowledge (SMS after 2 minutes). It is rate-limited: one scan per incident per minute, at most 3 alerts per driver per 10 minutes, and one per incident per trip. It is never shown on the public map. The super admin switches it on or off under Platform settings.
 

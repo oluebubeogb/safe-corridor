@@ -1356,7 +1356,7 @@
    "anchor": "agency-sharing",
    "title": "Agency sharing",
    "page": "Incidents and alarms",
-   "text": "Agency sharing. High-severity incidents of the matching kind, in the covered states, are shared with an agency automatically. Sharing is incident-scoped: an officer sees an incident only while it is shared with their agency (48 hours, or until it is closed), and every view is logged. Agency briefs contain no names, phones or NIN.",
+   "text": "Agency sharing. High-severity incidents of the matching kind, in the covered states, are shared with an agency automatically. Sharing is incident-scoped: an officer sees an incident only while it is shared with their agency (48 hours, or until it is closed), and every view is logged. Agency briefs contain no names, phones or NIN. An agency can also have an external platform (for example the Nigeria Police NPF ERP). When an incident is shared with that agency, Safe Corridor posts it to every matching platform target too. NPF receives POST /integrations/v1/incidents with a bearer token; another platform receives the same JSON at the HTTPS address set for it. A state target wins for its state, ",
    "access": "staff",
    "pages": [
     "/control",
