@@ -5,12 +5,13 @@ import { requireViewer } from "@/lib/guard";
 import { canSeeDashboard } from "@/lib/permissions";
 import { AdminPage, Panel, Badge } from "@/components/admin/ui";
 import { DrillCard, DrillNumber } from "@/components/ui/Drill";
+import { StackedBars, AreaTrend, BarList, CHART_COLORS, shortDay } from "@/components/charts/Charts";
 import { drillHref } from "@/lib/drill";
-import { periodOf, tripReport, alarmReport, reportScope as scopeOf } from "@/lib/reports";
+import { periodOf, tripReport, alarmReport, fillDays, fillAlarmDays, reportScope as scopeOf } from "@/lib/reports";
 import { complianceReport } from "@/lib/compliance";
 import { ZONE_LABEL, ZONES } from "@/lib/zones";
 import { formatNaira, formatNairaCompact, formatCompact } from "@/lib/money";
-import { lagosDate } from "@/lib/schedules";
+import { addDays, lagosDate } from "@/lib/schedules";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Operations dashboard" };
@@ -20,15 +21,21 @@ export default async function DashboardPage() {
   const scope = scopeOf(v);
   const today = lagosDate(new Date());
   const p = periodOf(today, today);
+  const p14 = periodOf(addDays(today, -13), today);
   const month = periodOf(today.slice(0, 8) + "01", today);
-  const [trips, alarms, comp, parkZones, activeTrips, openInc] = await Promise.all([
+  const [trips, alarms, comp, parkZones, activeTrips, openInc, trips14, alarms14] = await Promise.all([
     tripReport(scope, p),
     alarmReport(scope, p),
     complianceReport(scope),
     db.execute<{ zone: string | null; n: number }>(sql`select coalesce(zone, '—') as zone, count(*)::int as n from parks where active = true group by 1 order by 1`),
     db.select({ n: sql<number>`count(*)::int` }).from(schema.trips).then(() => db.execute<{ n: number }>(sql`select count(*)::int as n from trips where status in ('boarding','departed') ${scope === null ? sql`` : scope.length ? sql`and tenant_id in (${sql.join(scope.map((s) => sql`${s}::uuid`), sql`, `)})` : sql`and false`}`)),
     db.execute<{ n: number }>(sql`select count(*)::int as n from incidents where status in ('open','acknowledged','confirmed') ${scope === null ? sql`` : scope.length ? sql`and tenant_id in (${sql.join(scope.map((s) => sql`${s}::uuid`), sql`, `)})` : sql`and false`}`),
+    tripReport(scope, p14),
+    alarmReport(scope, p14),
   ]);
+  const days14 = fillDays(trips14.perDay, p14.from, p14.to);
+  const alarmDays14 = fillAlarmDays(alarms14.perDay, p14.from, p14.to);
+  const ZONE_COLORS = [CHART_COLORS.mint, CHART_COLORS.sky, CHART_COLORS.violet, CHART_COLORS.amber, CHART_COLORS.cyan, CHART_COLORS.pink];
   const monthTrips = await tripReport(scope, month);
   const active = Number(activeTrips[0]?.n ?? 0);
   const open = Number(openInc[0]?.n ?? 0);
@@ -45,6 +52,26 @@ export default async function DashboardPage() {
         <DrillCard icon="ShieldCheck" label="Compliance" value={`${comp.score}%`} href={drillHref("compliance")} hint={comp.flags.length ? `${comp.flags.length} flag(s)` : "All clear"} tone={comp.score < 80 ? "text-amber" : "text-mint"} />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
+        <Panel icon="Activity" title="Trips, last 14 days" info={{ text: "Trips per day, split into normal trips and cancelled trips. Click a bar to open the trips behind it.", doc: "reports" }}>
+          <StackedBars ariaLabel="Trips, last 14 days"
+            series={[{ key: "completed", label: "Trips", color: CHART_COLORS.mint }, { key: "cancelled", label: "Cancelled", color: CHART_COLORS.amber }]}
+            rows={days14.map((d) => ({
+              key: d.day, label: shortDay(d.day), values: { completed: Math.max(0, d.trips - d.cancelled), cancelled: d.cancelled },
+              links: { completed: drillHref("trips", { from: d.day, to: d.day, status: "scheduled,boarding,departed,arrived" }), cancelled: drillHref("trips", { from: d.day, to: d.day, status: "cancelled" }) },
+              tip: `${d.day}: ${d.trips} trip${d.trips === 1 ? "" : "s"} · ${d.cancelled} cancelled · ${formatNaira(d.revenueKobo)}`,
+            }))} />
+          <p className="mt-2 text-[11px] text-snow/40 tabular">{trips14.trips} trip{trips14.trips === 1 ? "" : "s"} · {trips14.passengers} passenger{trips14.passengers === 1 ? "" : "s"} boarded · {formatNaira(trips14.revenueKobo)}</p>
+        </Panel>
+        <Panel icon="Siren" title="Alerts, last 14 days" info={{ text: "Alarms raised per day. Click a point to open the alerts behind it.", doc: "reports" }}>
+          <AreaTrend id="dash-alerts" color={CHART_COLORS.violet} ariaLabel="Alerts, last 14 days"
+            points={alarmDays14.map((d) => ({
+              key: d.day, label: shortDay(d.day), value: d.alarms, href: drillHref("incidents", { from: d.day, to: d.day }),
+              tip: `${d.day}: ${d.alarms} alert${d.alarms === 1 ? "" : "s"} · ${d.falseAlarms} false`,
+            }))} />
+          <p className="mt-2 text-[11px] text-snow/40 tabular">{alarms14.alarms} alert{alarms14.alarms === 1 ? "" : "s"} · {alarms14.falseAlarms} false · {alarms14.ackMissed} missed ack deadline</p>
+        </Panel>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
         <Panel icon="Clock" title="Today" hint="This Lagos day">
           <ul className="space-y-1 text-sm">
             <li className="flex justify-between"><span>Passengers boarded</span><DrillNumber value={trips.passengers} href={`/passengers?from=${today}&to=${today}&status=boarded`}>{formatCompact(trips.passengers)}</DrillNumber></li>
@@ -54,11 +81,7 @@ export default async function DashboardPage() {
           </ul>
         </Panel>
         <Panel icon="MapPinned" title="Parks by zone">
-          <ul className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
-            {ZONES.map((z) => (
-              <li key={z} className="rounded-lg bg-fg/5 p-3"><div className="text-lg font-semibold"><DrillNumber value={zoneMap.get(z) ?? 0} href={drillHref("parks", { zone: z })}>{zoneMap.get(z) ?? 0}</DrillNumber></div><div className="text-xs text-snow/50">{ZONE_LABEL[z]}</div></li>
-            ))}
-          </ul>
+          <BarList ariaLabel="Parks by zone" items={ZONES.map((z, i) => ({ key: z, label: ZONE_LABEL[z], value: zoneMap.get(z) ?? 0, color: ZONE_COLORS[i % ZONE_COLORS.length]!, href: drillHref("parks", { zone: z }) }))} />
         </Panel>
       </div>
       <Panel icon="ShieldCheck" title="Compliance flags" hint="Documents and NIN" right={<span className="flex gap-3 text-xs"><Link href={drillHref("compliance")} className="text-mint">All flags</Link><Link href="/reports" className="text-mint">Full report</Link></span>}>

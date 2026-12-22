@@ -24,10 +24,21 @@ export function periodOf(fromIn?: string | null, toIn?: string | null, now = new
 }
 
 /** One entry per day of the period (zeros for days without trips), so the chart's x-axis is real time. */
-export function fillDays(perDay: { day: string; trips: number; cancelled: number }[], from: string, to: string) {
+export function fillDays(perDay: { day: string; trips: number; cancelled: number; revenueKobo?: number }[], from: string, to: string) {
+  const byDay = new Map<string, { day: string; trips: number; cancelled: number; revenueKobo?: number }>(perDay.map((d) => [d.day, d]));
+  const out: { day: string; trips: number; cancelled: number; revenueKobo: number }[] = [];
+  for (let d = from; d <= to && out.length < 367; d = addDays(d, 1)) {
+    const r = byDay.get(d);
+    out.push(r ? { day: d, trips: r.trips, cancelled: r.cancelled, revenueKobo: r.revenueKobo ?? 0 } : { day: d, trips: 0, cancelled: 0, revenueKobo: 0 });
+  }
+  return out;
+}
+
+/** One entry per day of the period for alarms (zeros for days without alarms). */
+export function fillAlarmDays(perDay: { day: string; alarms: number; falseAlarms: number }[], from: string, to: string) {
   const byDay = new Map(perDay.map((d) => [d.day, d]));
-  const out: { day: string; trips: number; cancelled: number }[] = [];
-  for (let d = from; d <= to && out.length < 367; d = addDays(d, 1)) out.push(byDay.get(d) ?? { day: d, trips: 0, cancelled: 0 });
+  const out: { day: string; alarms: number; falseAlarms: number }[] = [];
+  for (let d = from; d <= to && out.length < 367; d = addDays(d, 1)) out.push(byDay.get(d) ?? { day: d, alarms: 0, falseAlarms: 0 });
   return out;
 }
 
@@ -62,14 +73,21 @@ export async function tripReport(scope: string[] | null, p: Period, operator?: s
     from trips t join routes r on r.id = t.route_id join tenants te on te.id = t.tenant_id where ${w}
     group by r.id, r.name, r.fare_kobo, te.id, te.name order by trips desc limit 50`);
   const perDay = await db.execute<Record<string, unknown>>(sql`
-    select to_char(t.scheduled_at at time zone 'Africa/Lagos', 'YYYY-MM-DD') as day, count(*)::int as trips, count(*) filter (where t.status = 'cancelled')::int as cancelled
-    from trips t where ${w} group by 1 order by 1`);
+    with days as (
+      select to_char(t.scheduled_at at time zone 'Africa/Lagos', 'YYYY-MM-DD') as day, count(*)::int as trips, count(*) filter (where t.status = 'cancelled')::int as cancelled
+      from trips t where ${w} group by 1
+    ), rev as (
+      select to_char(t.scheduled_at at time zone 'Africa/Lagos', 'YYYY-MM-DD') as day, coalesce(sum(coalesce(x.fare_paid_kobo, t.fare_kobo, r.fare_kobo)),0)::bigint as revenue_kobo
+      from trips t join passengers x on x.trip_id = t.id join routes r on r.id = t.route_id
+      where ${w} and x.boarding_status in ('booked','boarded') group by 1
+    )
+    select d.day, d.trips, d.cancelled, coalesce(r.revenue_kobo, 0)::bigint as revenue_kobo from days d left join rev r on r.day = d.day order by 1`);
   return {
     trips: n(tot?.trips), cancelled: n(tot?.cancelled), departed: n(tot?.departed), arrived: n(tot?.arrived), onTime: n(tot?.on_time),
     avgDelayMin: nn(tot?.avg_delay_min), fromSchedules: n(tot?.from_schedules), passengers: n(tot?.passengers),
     revenueKobo: n(tot?.revenue_kobo), payingPassengers: n(tot?.paying_passengers),
     byRoute: byRoute.map((r) => ({ routeId: String(r.route_id), tenantId: String(r.tenant_id), route: String(r.route), operator: String(r.operator), trips: n(r.trips), cancelled: n(r.cancelled), departed: n(r.departed), onTime: n(r.on_time), avgDelayMin: nn(r.avg_delay_min), revenueKobo: n(r.revenue_kobo) })),
-    perDay: perDay.map((r) => ({ day: String(r.day), trips: n(r.trips), cancelled: n(r.cancelled) })),
+    perDay: perDay.map((r) => ({ day: String(r.day), trips: n(r.trips), cancelled: n(r.cancelled), revenueKobo: n(r.revenue_kobo) })),
   };
 }
 
@@ -88,6 +106,9 @@ export async function alarmReport(scope: string[] | null, p: Period, operator?: 
     select i.trigger, count(*)::int as n, count(*) filter (where i.status = 'false_alarm')::int as false_alarms,
       percentile_cont(0.5) within group (order by extract(epoch from (i.ack_at - i.created_at))) filter (where i.ack_at is not null) as ack_p50
     from incidents i where ${w} group by i.trigger order by n desc`);
+  const perDay = await db.execute<Record<string, unknown>>(sql`
+    select to_char(i.created_at at time zone 'Africa/Lagos', 'YYYY-MM-DD') as day, count(*)::int as alarms, count(*) filter (where i.status = 'false_alarm')::int as false_alarms
+    from incidents i where ${w} group by 1 order by 1`);
   const points = await db.execute<Record<string, unknown>>(sql`select i.lat, i.lon, i.trigger, i.severity from incidents i where ${w} and i.lat is not null and i.lon is not null limit 20000`);
   const spots = new Map<string, { town: string; state: string; n: number; high: number; triggers: Record<string, number> }>();
   for (const r of points) {
@@ -102,6 +123,7 @@ export async function alarmReport(scope: string[] | null, p: Period, operator?: 
     alarms: n(tot?.alarms), falseAlarms: n(tot?.false_alarms), confirmed: n(tot?.confirmed), decided, escalated: n(tot?.escalated), ackMissed: n(tot?.ack_missed),
     falseAlarmRate: decided ? n(tot?.false_alarms) / decided : null, ackP50: nn(tot?.ack_p50), ackP90: nn(tot?.ack_p90),
     byTrigger: byTrigger.map((r) => ({ trigger: String(r.trigger), n: n(r.n), falseAlarms: n(r.false_alarms), ackP50: nn(r.ack_p50) })),
+    perDay: perDay.map((r) => ({ day: String(r.day), alarms: n(r.alarms), falseAlarms: n(r.false_alarms) })),
     hotspots: [...spots.values()].sort((a, b) => b.n - a.n).slice(0, 15),
   };
 }

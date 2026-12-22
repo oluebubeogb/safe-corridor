@@ -13,6 +13,7 @@ import { complianceReport } from "@/lib/compliance";
 import { formatNaira, formatNairaCompact, formatCompact } from "@/lib/money";
 import { drillHref, type DrillKind } from "@/lib/drill";
 import { DrillCard, DrillNumber } from "@/components/ui/Drill";
+import { StackedBars, AreaTrend, BarList, Donut, CHART_COLORS, shortDay } from "@/components/charts/Charts";
 import { Pagination } from "@/components/ui/Pagination";
 import { pagingFor } from "@/lib/paging.server";
 import { pageSlice } from "@/lib/paging";
@@ -45,10 +46,12 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const operator = sp.operator && operators.some((o) => o.id === sp.operator) ? sp.operator : null;
   const [trips, alarms, pay, comp] = await Promise.all([tripReport(scope, p, operator), alarmReport(scope, p, operator), paymentBreakdown(scope, p, operator), complianceReport(scope)]);
   const qs = new URLSearchParams({ from: p.from, to: p.to, ...(operator ? { operator } : {}) }).toString();
-  const maxDay = Math.max(1, ...trips.perDay.map((d) => d.trips));
-  const maxTrig = Math.max(1, ...alarms.byTrigger.map((t) => t.n));
   const base = { from: p.from, to: p.to, operator: operator ?? undefined };
   const D = (kind: DrillKind, extra: Record<string, string | number | boolean | undefined> = {}) => drillHref(kind, { ...base, ...extra });
+  const days = fillDays(trips.perDay, p.from, p.to);
+  const payTotal = pay.reduce((a, r) => a + r.revenueKobo, 0);
+  const PAY_COLORS: Record<string, string> = { cash: CHART_COLORS.amber, transfer: CHART_COLORS.sky, card: CHART_COLORS.mint, unspecified: CHART_COLORS.violet };
+  const TRIGGER_COLORS = [CHART_COLORS.violet, CHART_COLORS.pink, CHART_COLORS.sky, CHART_COLORS.amber, CHART_COLORS.cyan, CHART_COLORS.alert];
   const paxHref = (extra: Record<string, string> = {}) => `/passengers?${new URLSearchParams({ from: p.from, to: p.to, ...(operator ? { operator } : {}), ...extra }).toString()}`;
   const opName = operator ? operators.find((o) => o.id === operator)?.name : scope === null ? "All operators" : operators.map((o) => o.name).join(", ");
   return (
@@ -78,21 +81,29 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <Kpi label="Passengers boarded" value={trips.passengers} href={paxHref({ status: "boarded" })} />
         <Kpi label="Revenue recorded" value={formatNairaCompact(trips.revenueKobo)} title={formatNaira(trips.revenueKobo)} href={D("trips", { revenue: 1 })} hint={<DrillHint href={paxHref({ paid: "1" })} n={trips.payingPassengers} text="with a fare entered" />} />
       </div>
-      <Panel title="Trips per day" className="mt-3">
-        {trips.perDay.length === 0 ? <Empty>No trips in this period.</Empty> : (
-          <>
-          <div className="flex h-32 items-end gap-[3px]" role="img" aria-label="Trips per day">
-            {fillDays(trips.perDay, p.from, p.to).map((d) => (
-              <div key={d.day} title={`${d.day}: ${d.trips} trips, ${d.cancelled} cancelled`} className="flex h-full flex-1 flex-col justify-end">
-                {d.trips - d.cancelled > 0 && <Link data-drill="" aria-label={`${d.day}: ${d.trips - d.cancelled} trips`} href={drillHref("trips", { from: d.day, to: d.day, operator, status: "scheduled,boarding,departed,arrived" })} className="rounded-t bg-mint/70 transition-colors hover:bg-mint" style={{ height: `${((d.trips - d.cancelled) / maxDay) * 100}%` }} />}
-                {d.cancelled > 0 && <Link data-drill="" aria-label={`${d.day}: ${d.cancelled} cancelled`} href={drillHref("trips", { from: d.day, to: d.day, operator, status: "cancelled" })} className="bg-amber/80 transition-colors hover:bg-amber" style={{ height: `${(d.cancelled / maxDay) * 100}%` }} />}
-              </div>
-            ))}
-          </div>
-          <div className="mt-1 flex justify-between text-[11px] text-snow/40 tabular"><span>{p.from}</span><span>{trips.perDay.length} of {p.days} days with trips · amber = cancelled</span><span>{p.to}</span></div>
-          </>
-        )}
-      </Panel>
+      <div className="mt-3 grid gap-4 lg:grid-cols-2">
+        <Panel title="Trips per day">
+          {trips.perDay.length === 0 ? <Empty>No trips in this period.</Empty> : (
+            <StackedBars ariaLabel="Trips per day"
+              series={[{ key: "completed", label: "Trips", color: CHART_COLORS.mint }, { key: "cancelled", label: "Cancelled", color: CHART_COLORS.amber }]}
+              rows={days.map((d) => ({
+                key: d.day, label: shortDay(d.day), values: { completed: Math.max(0, d.trips - d.cancelled), cancelled: d.cancelled },
+                links: { completed: drillHref("trips", { from: d.day, to: d.day, operator, status: "scheduled,boarding,departed,arrived" }), cancelled: drillHref("trips", { from: d.day, to: d.day, operator, status: "cancelled" }) },
+                tip: `${d.day}: ${d.trips} trip${d.trips === 1 ? "" : "s"} · ${d.cancelled} cancelled`,
+              }))} />
+          )}
+          <p className="mt-2 text-[11px] text-snow/40 tabular">{trips.perDay.length} of {p.days} days with trips · click a bar to open the trips</p>
+        </Panel>
+        <Panel title="Revenue per day">
+          {trips.perDay.length === 0 ? <Empty>No trips in this period.</Empty> : (
+            <AreaTrend id="report-rev" color={CHART_COLORS.sky} format={formatNairaCompact} ariaLabel="Revenue per day"
+              points={days.map((d) => ({
+                key: d.day, label: shortDay(d.day), value: d.revenueKobo, href: drillHref("trips", { from: d.day, to: d.day, operator, revenue: 1 }),
+                tip: `${d.day}: ${formatNaira(d.revenueKobo)} recorded`,
+              }))} />
+          )}
+        </Panel>
+      </div>
 
       <div className="mt-6"><CardHeader icon="Siren" title="Alarms" /></div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
@@ -106,10 +117,14 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <div className="mt-3 grid gap-3 lg:grid-cols-2">
         <Panel title="By trigger">
           {alarms.byTrigger.length === 0 ? <Empty>No alarms in this period.</Empty> : (
-            <ul className="space-y-2 text-sm">{alarms.byTrigger.map((t) => (
-              <li key={t.trigger}><div className="flex justify-between"><span>{TRIGGER_LABEL[t.trigger as Trigger] ?? t.trigger}</span><span className="tabular text-snow/60"><DrillNumber href={D("incidents", { trigger: t.trigger })}>{t.n}</DrillNumber> · <DrillNumber value={t.falseAlarms} href={D("incidents", { trigger: t.trigger, status: "false_alarm" })}>{t.falseAlarms}</DrillNumber> false · ack {secs(t.ackP50)}</span></div>
-                <div className="mt-1 h-1.5 rounded bg-fg/5"><div className="h-1.5 rounded bg-gradient-to-r from-amber/70 to-alert" style={{ width: `${(t.n / maxTrig) * 100}%` }} /></div></li>
-            ))}</ul>
+            <BarList ariaLabel="Alarms by trigger" items={alarms.byTrigger.map((t, i) => {
+              const label = TRIGGER_LABEL[t.trigger as Trigger] ?? t.trigger;
+              return {
+                key: t.trigger, label, value: t.n, color: TRIGGER_COLORS[i % TRIGGER_COLORS.length]!,
+                sub: `${t.falseAlarms} false · ack ${secs(t.ackP50)}`, href: D("incidents", { trigger: t.trigger }),
+                tip: `${label}: ${t.n} alarm${t.n === 1 ? "" : "s"} · ${t.falseAlarms} false alarm${t.falseAlarms === 1 ? "" : "s"} · median ack ${secs(t.ackP50)}`,
+              };
+            })} />
           )}
         </Panel>
         <Panel title="Hotspots" >
@@ -132,9 +147,12 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <div className="mt-6"><CardHeader icon="Banknote" title="Revenue by payment method" /></div>
       <Panel>
         {pay.length === 0 ? <Empty>No fares recorded.</Empty> : (
-          <ul className="space-y-1 text-sm">{pay.map((r) => (
-            <li key={r.method} className="flex justify-between"><Link data-drill="" href={paxHref({ method: r.method, paid: "1" })} className="capitalize hover:text-mint hover:underline">{r.method}</Link><span className="tabular"><DrillNumber href={paxHref({ method: r.method, paid: "1" })}>{r.n}</DrillNumber> · {formatNaira(r.revenueKobo)}</span></li>
-          ))}</ul>
+          <Donut ariaLabel="Revenue by payment method" centerLabel="Total" centerValue={formatNairaCompact(payTotal)} exact={formatNaira(payTotal)} format={formatNairaCompact}
+            slices={pay.map((r) => ({
+              key: r.method, label: r.method === "unspecified" ? "Unspecified" : r.method.charAt(0).toUpperCase() + r.method.slice(1),
+              value: r.revenueKobo, color: PAY_COLORS[r.method] ?? CHART_COLORS.cyan, href: paxHref({ method: r.method, paid: "1" }),
+              tip: `${r.n} passenger${r.n === 1 ? "" : "s"} · ${formatNaira(r.revenueKobo)}`,
+            }))} />
         )}
       </Panel>
       <div className="mt-6"><CardHeader icon="ShieldCheck" title="Compliance" /></div>

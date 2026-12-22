@@ -1,11 +1,12 @@
 import { redirect } from "next/navigation";
 import { requireViewer } from "@/lib/guard";
 import { financeScope } from "@/lib/financeScope";
-import { ledgerTotals, statementsPage } from "@/lib/settlement";
+import { ledgerTotals, ledgerSeries, statementsPage } from "@/lib/settlement";
 import { formatNaira, formatNairaCompact, formatCompact } from "@/lib/money";
 import { getSettings } from "@/lib/settings";
 import { providerName, providerProblems } from "@/lib/payments";
-import { AdminPage, Panel, Badge } from "@/components/admin/ui";
+import { AdminPage, Panel, Badge, Empty } from "@/components/admin/ui";
+import { StackedBars, Donut, CHART_COLORS, shortDay } from "@/components/charts/Charts";
 import { DrillCard, DrillNumber } from "@/components/ui/Drill";
 import { drillHref } from "@/lib/drill";
 import { Pagination } from "@/components/ui/Pagination";
@@ -29,7 +30,11 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const paging = await pagingFor(v, sp), flagPaging = await pagingFor(v, sp, "flags");
   const scope = financeScope(v);
   if (scope === undefined) redirect("/forbidden");
-  const [tot, stmts, s] = await Promise.all([ledgerTotals(scope), statementsPage(scope, paging), getSettings()]);
+  const today = lagosDate(new Date());
+  const from30 = addDays(today, -29);
+  const [tot, stmts, s, series] = await Promise.all([ledgerTotals(scope), statementsPage(scope, paging), getSettings(), ledgerSeries(scope, from30, today)]);
+  const channelTotal = series.channels.reduce((a, c) => a + c.gross, 0);
+  const channelList = [...series.channels].sort((a, b) => (a.channel === "online" ? -1 : b.channel === "online" ? 1 : 0));
   const rows = stmts.rows;
   const problems = providerProblems();
   const canRun = v.isSuperAdmin || isFinance(v);
@@ -44,6 +49,30 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         {([["Fares recorded", formatCompact(tot.fares), "Receipt", {}, formatCompact(tot.fares)], ["Gross fares", formatNairaCompact(tot.gross), "Banknote", {}, formatNaira(tot.gross)], ["Platform fees", formatNairaCompact(tot.fee), "Scale", {}, formatNaira(tot.fee)], ["Fees not yet settled", formatNairaCompact(tot.pending), "Hourglass", { status: "pending" }, formatNaira(tot.pending)]] as const).map(([l, n, ic, f, t]) => (
           <DrillCard key={l} icon={ic} label={l} value={n} title={t} href={drillHref("fares", f)} />
         ))}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Panel title="Daily fares, last 30 days" className="lg:col-span-2" info={{ text: "Revenue shares recorded per day, split into the operator's part and the platform fee. Click a part to open the fares behind it.", doc: "finance" }}>
+          {series.days.some((d) => d.gross > 0) ? (
+            <StackedBars ariaLabel="Daily fares, last 30 days"
+              series={[{ key: "operator", label: "Operator net", color: CHART_COLORS.mint }, { key: "fee", label: "Platform fee", color: CHART_COLORS.violet }]}
+              rows={series.days.map((d) => ({
+                key: d.day, label: shortDay(d.day), values: { operator: d.operator, fee: d.fee },
+                links: { operator: drillHref("fares", { from: d.day, to: d.day }), fee: drillHref("fares", { from: d.day, to: d.day }) },
+                tip: `${d.day}: ${d.fares} fare${d.fares === 1 ? "" : "s"} · gross ${formatNaira(d.gross)}`,
+              }))} />
+          ) : <Empty>No fares recorded in the last 30 days.</Empty>}
+        </Panel>
+        <Panel title="Payment channel, 30 days">
+          {channelTotal > 0 ? (
+            <Donut ariaLabel="Fares by payment channel, last 30 days" centerLabel="30-day gross" centerValue={formatNairaCompact(channelTotal)} exact={formatNaira(channelTotal)} format={formatNairaCompact}
+              slices={channelList.map((c) => ({
+                key: c.channel, label: c.channel === "online" ? "Online" : c.channel === "cash" ? "Cash" : c.channel,
+                value: c.gross, color: c.channel === "online" ? CHART_COLORS.sky : c.channel === "cash" ? CHART_COLORS.amber : CHART_COLORS.cyan,
+                href: drillHref("fares", { from: from30, to: today, channel: c.channel }),
+                tip: `${c.fares} fare${c.fares === 1 ? "" : "s"} · ${formatNaira(c.gross)} · fee ${formatNaira(c.fee)}`,
+              }))} />
+          ) : <Empty>No fares recorded in the last 30 days.</Empty>}
+        </Panel>
       </div>
       {problems.length > 0 && <Panel title="Payment provider"><ul className="list-disc pl-5 text-sm text-amber">{problems.map((p) => <li key={p}>{p}</li>)}</ul></Panel>}
       {cash.length > 0 && (

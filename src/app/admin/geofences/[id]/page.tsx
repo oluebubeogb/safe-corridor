@@ -5,7 +5,8 @@ import { db, schema } from "@/db";
 import { requireViewer } from "@/lib/guard";
 import { pagingFor } from "@/lib/paging.server";
 import { mapClientConfig } from "@/lib/map/config";
-import { AdminPage, Panel, Badge } from "@/components/admin/ui";
+import { AdminPage, Panel, Badge, Empty } from "@/components/admin/ui";
+import { StackedBars, CHART_COLORS, shortDay } from "@/components/charts/Charts";
 import MapView from "@/components/MapView";
 import { ZoneHistory } from "@/components/geofence/ZoneHistory";
 import { canEditZone, canSeeZone, zoneEventWhere } from "@/lib/geofence/access";
@@ -13,6 +14,7 @@ import { windowLabel, ZONE_KIND_COLOR, ZONE_KIND_LABEL, isZoneKind } from "@/lib
 import { drillHref } from "@/lib/drill";
 import { fmtArea } from "@/lib/mapTools";
 import { formatCompact } from "@/lib/money";
+import { addDays, lagosDate } from "@/lib/schedules";
 import { polygonAreaM2, type LngLat } from "@/lib/geo";
 import { getArea } from "@/lib/areas";
 import { canUseControlRoom } from "@/lib/nav";
@@ -36,6 +38,23 @@ export default async function GeofencePage({ params, searchParams }: { params: P
       (select count(*)::int from zone_events e where e.geofence_id = ${id}::uuid and e.event = 'enter' and e.at > now() - interval '30 days' and ${zoneEventWhere(v, "e")}) as enters,
       (select count(*)::int from zone_events e where e.geofence_id = ${id}::uuid and e.outcome = 'alarm' and e.at > now() - interval '30 days' and ${zoneEventWhere(v, "e")}) as alarms,
       (select count(*)::int from zone_state s join vehicles vh on vh.id = s.vehicle_id where s.zone_key = ${`g:${id}`} and s.inside) as inside`);
+  const eventDays = await db.execute<{ day: string; event: string; n: number }>(sql`
+    select to_char(e.at at time zone 'Africa/Lagos', 'YYYY-MM-DD') as day, e.event, count(*)::int as n
+    from zone_events e where e.geofence_id = ${id}::uuid and e.at >= now() - interval '30 days' and ${zoneEventWhere(v, "e")}
+    group by 1, 2 order by 1`);
+  const today = lagosDate(new Date()), from30 = addDays(today, -29);
+  const eventMap = new Map<string, Record<string, number>>();
+  for (const r of eventDays) { const m = eventMap.get(r.day) ?? {}; m[r.event] = Number(r.n); eventMap.set(r.day, m); }
+  const eventRows = [];
+  for (let d = from30; d <= today; d = addDays(d, 1)) {
+    const m = eventMap.get(d) ?? {};
+    eventRows.push({
+      key: d, label: shortDay(d), values: { enter: m.enter ?? 0, exit: m.exit ?? 0, dwell: m.dwell ?? 0, depart: m.depart ?? 0 },
+      links: { enter: drillHref("zone_events", { geofence: id, from: d, to: d, event: "enter" }), exit: drillHref("zone_events", { geofence: id, from: d, to: d, event: "exit" }), dwell: drillHref("zone_events", { geofence: id, from: d, to: d, event: "dwell" }), depart: drillHref("zone_events", { geofence: id, from: d, to: d, event: "depart" }) },
+      tip: `${d}: ${(m.enter ?? 0)} entered · ${(m.exit ?? 0)} left · ${(m.dwell ?? 0)} stayed · ${(m.depart ?? 0)} departed`,
+    });
+  }
+  const hasEvents = eventRows.some((r) => Object.values(r.values).some((x) => x > 0));
   const [route] = g.appliesRouteId ? await db.select({ name: schema.routes.name }).from(schema.routes).where(eq(schema.routes.id, g.appliesRouteId)) : [];
   const [op] = g.appliesTenantId ? await db.select({ name: schema.tenants.name }).from(schema.tenants).where(eq(schema.tenants.id, g.appliesTenantId)) : [];
   const kind = isZoneKind(g.kind) ? g.kind : "custom";
@@ -73,6 +92,13 @@ export default async function GeofencePage({ params, searchParams }: { params: P
         {stat("Alarms, last 30 days", Number(stats?.alarms ?? 0), drillHref("zone_events", { geofence: id }))}
         {stat("Vehicles inside now", Number(stats?.inside ?? 0))}
       </section>
+      <Panel title="Events, last 30 days" info={{ text: "Entries, exits, stays and departures logged per day. Click a part of a bar to open those events.", doc: "geofences#history" }}>
+        {hasEvents ? (
+          <StackedBars ariaLabel="Zone events, last 30 days"
+            series={[{ key: "enter", label: "Enters", color: CHART_COLORS.mint }, { key: "exit", label: "Exits", color: CHART_COLORS.sky }, { key: "dwell", label: "Stayed", color: CHART_COLORS.violet }, { key: "depart", label: "Departed", color: CHART_COLORS.amber }]}
+            rows={eventRows} />
+        ) : <Empty>No events in the last 30 days.</Empty>}
+      </Panel>
       <div className="grid gap-5 lg:grid-cols-[1fr_1.2fr]">
         <Panel title="Zone">
           <dl className="grid grid-cols-[130px_1fr] gap-x-3 gap-y-2 text-sm">

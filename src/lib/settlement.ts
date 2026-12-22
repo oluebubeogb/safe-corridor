@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { paymentProvider } from "./payments";
 import { audit } from "./audit";
@@ -66,6 +66,37 @@ export async function statementsPage(tenantIds: string[] | null, paging: { page:
   const rows = await db.select({ s: schema.settlements, operator: schema.tenants.name }).from(schema.settlements).innerJoin(schema.tenants, eq(schema.tenants.id, schema.settlements.tenantId))
     .where(where).orderBy(desc(schema.settlements.serviceDate)).limit(paging.size).offset((page - 1) * paging.size);
   return { rows, total: n, page };
+}
+
+/** Daily revenue shares and channel split for the finance charts (days with no fares are filled with zeros). */
+export async function ledgerSeries(tenantIds: string[] | null, fromDay: string, toDay: string) {
+  const scope = tenantIds ? (tenantIds.length ? inArray(schema.revenueShares.tenantId, tenantIds) : sql`false`) : undefined;
+  const where = and(scope, gte(schema.revenueShares.serviceDate, fromDay), lte(schema.revenueShares.serviceDate, toDay));
+  const [dayRows, chRows] = await Promise.all([
+    db.select({
+      day: schema.revenueShares.serviceDate,
+      gross: sql<string>`coalesce(sum(${schema.revenueShares.grossKobo}),0)::bigint`,
+      fee: sql<string>`coalesce(sum(${schema.revenueShares.feeKobo}),0)::bigint`,
+      operator: sql<string>`coalesce(sum(${schema.revenueShares.operatorKobo}),0)::bigint`,
+      fares: sql<number>`count(*)::int`,
+    }).from(schema.revenueShares).where(where).groupBy(schema.revenueShares.serviceDate),
+    db.select({
+      channel: schema.revenueShares.channel,
+      gross: sql<string>`coalesce(sum(${schema.revenueShares.grossKobo}),0)::bigint`,
+      fee: sql<string>`coalesce(sum(${schema.revenueShares.feeKobo}),0)::bigint`,
+      fares: sql<number>`count(*)::int`,
+    }).from(schema.revenueShares).where(where).groupBy(schema.revenueShares.channel),
+  ]);
+  const byDay = new Map(dayRows.map((r) => [r.day, r]));
+  const days: { day: string; gross: number; fee: number; operator: number; fares: number }[] = [];
+  for (let d = fromDay; d <= toDay && days.length < 367; d = addDays(d, 1)) {
+    const r = byDay.get(d);
+    days.push({ day: d, gross: Number(r?.gross ?? 0), fee: Number(r?.fee ?? 0), operator: Number(r?.operator ?? 0), fares: Number(r?.fares ?? 0) });
+  }
+  return {
+    days,
+    channels: chRows.map((r) => ({ channel: r.channel, gross: Number(r.gross), fee: Number(r.fee), fares: Number(r.fares) })),
+  };
 }
 
 export async function ledgerTotals(tenantIds: string[] | null) {
