@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CircleCheck, Flag, MessageSquare, Share2, Siren } from "lucide-react";
 import { Banner } from "@/components/app/AppShell";
-import { Result, type ActionResult, type SmartSosToken } from "@/components/admin/ActionForm";
+import { Result, shareLink, type ActionResult, type SmartSosToken } from "@/components/admin/ActionForm";
 import { SosLivePublisher } from "@/components/sos/SosLivePublisher";
 import { checkInMyTrip, endMyTrip, shareMyTrip, sosMyTrip, textMyNok, unshareMyTrip } from "./privateActions";
 
@@ -75,6 +75,7 @@ export function PrivateLive({ tripId, code, dueCheckin, shared, hasNok }: { trip
 
   const at = () => (last ? { lat: last.lat, lon: last.lon } : null);
   const run = (f: () => Promise<ActionResult>, refresh = true) => start(async () => { const r = await f(); setRes(r); if (refresh && !r.error) router.refresh(); });
+  const shareFamily = () => start(async () => { const r = await shareMyTrip(tripId); setRes(r); if (r.secret) void shareLink(r.secret); });
 
   const hm = (t: number | string) => new Date(t).toLocaleTimeString("en-NG", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" });
   return (
@@ -96,7 +97,7 @@ export function PrivateLive({ tripId, code, dueCheckin, shared, hasNok }: { trip
       {dueCheckin && <Banner tone="warn" icon="Clock" title="Time to check in">Tap “I’m OK” so we know you are safe.</Banner>}
       <div className="grid grid-cols-2 gap-2">
         <button className="btn btn-primary btn-lg col-span-2" disabled={pending} onClick={() => run(() => checkInMyTrip(tripId, at()))} data-testid="private-checkin"><CircleCheck className="h-[18px] w-[18px]" aria-hidden />I’m OK</button>
-        <button className="btn btn-soft" disabled={pending} onClick={() => run(() => shareMyTrip(tripId), false)}><Share2 className="h-4 w-4" aria-hidden />Share with family</button>
+        <button className="btn btn-soft" disabled={pending} onClick={shareFamily}><Share2 className="h-4 w-4" aria-hidden />Share with family</button>
         {hasNok && <button className="btn btn-soft" disabled={pending} onClick={() => run(() => textMyNok(tripId))}><MessageSquare className="h-4 w-4" aria-hidden />Text my next of kin</button>}
         {shared && <button className="btn btn-soft" disabled={pending} onClick={() => run(() => unshareMyTrip(tripId))}>Stop sharing</button>}
       </div>
