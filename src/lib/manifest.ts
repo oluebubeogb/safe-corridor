@@ -101,8 +101,8 @@ export async function backfillRevenueShares() {
         to_char(coalesce(t.departed_at, t.manifest_closed_at, t.scheduled_at) at time zone 'Africa/Lagos', 'YYYY-MM-DD'),
         case when p.booking_id is not null or p.payment_method = 'online' then 'online' else 'cash' end,
         p.fare_paid_kobo, ${feeBps},
-        round(p.fare_paid_kobo * ${feeBps} / 10000.0)::int,
-        p.fare_paid_kobo - round(p.fare_paid_kobo * ${feeBps} / 10000.0)::int
+        round(p.fare_paid_kobo::numeric * ${feeBps} / 10000)::int,
+        p.fare_paid_kobo - round(p.fare_paid_kobo::numeric * ${feeBps} / 10000)::int
       from trips t join passengers p on p.trip_id = t.id
       where t.status in ('departed', 'arrived') and p.fare_paid_kobo > 0 and p.boarding_status <> 'no_show'
       on conflict (passenger_id) do nothing

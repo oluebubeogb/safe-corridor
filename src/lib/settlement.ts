@@ -14,16 +14,17 @@ export async function runSettlement(day: string, actorUserId: string | null = nu
   const rows = await db.select({
     tenantId: schema.revenueShares.tenantId,
     fares: sql<number>`count(*)::int`,
-    online: sql<number>`coalesce(sum(case when ${schema.revenueShares.channel} = 'online' then ${schema.revenueShares.grossKobo} end), 0)::int`,
-    cash: sql<number>`coalesce(sum(case when ${schema.revenueShares.channel} = 'cash' then ${schema.revenueShares.grossKobo} end), 0)::int`,
-    fee: sql<number>`coalesce(sum(${schema.revenueShares.feeKobo}), 0)::int`,
+    online: sql<string>`coalesce(sum(case when ${schema.revenueShares.channel} = 'online' then ${schema.revenueShares.grossKobo} end), 0)::bigint`,
+    cash: sql<string>`coalesce(sum(case when ${schema.revenueShares.channel} = 'cash' then ${schema.revenueShares.grossKobo} end), 0)::bigint`,
+    fee: sql<string>`coalesce(sum(${schema.revenueShares.feeKobo}), 0)::bigint`,
   }).from(schema.revenueShares).where(and(eq(schema.revenueShares.serviceDate, day), eq(schema.revenueShares.status, "pending"))).groupBy(schema.revenueShares.tenantId);
   const p = paymentProvider();
   const out = [];
   for (const r of rows) {
-    const net = r.online - r.fee;
+    const fares = Number(r.fares), online = Number(r.online), cash = Number(r.cash), fee = Number(r.fee);
+    const net = online - fee;
     const [existing] = await db.select().from(schema.settlements).where(and(eq(schema.settlements.tenantId, r.tenantId), eq(schema.settlements.serviceDate, day)));
-    const vals = { fares: (existing?.fares ?? 0) + r.fares, onlineGrossKobo: (existing?.onlineGrossKobo ?? 0) + r.online, cashGrossKobo: (existing?.cashGrossKobo ?? 0) + r.cash, feeKobo: (existing?.feeKobo ?? 0) + r.fee, netPayoutKobo: (existing?.netPayoutKobo ?? 0) + net };
+    const vals = { fares: (existing?.fares ?? 0) + fares, onlineGrossKobo: (existing?.onlineGrossKobo ?? 0) + online, cashGrossKobo: (existing?.cashGrossKobo ?? 0) + cash, feeKobo: (existing?.feeKobo ?? 0) + fee, netPayoutKobo: (existing?.netPayoutKobo ?? 0) + net };
     const [s] = existing
       ? await db.update(schema.settlements).set(vals).where(eq(schema.settlements.id, existing.id)).returning()
       : await db.insert(schema.settlements).values({ tenantId: r.tenantId, serviceDate: day, ...vals }).returning();
@@ -69,9 +70,10 @@ export async function statementsPage(tenantIds: string[] | null, paging: { page:
 
 export async function ledgerTotals(tenantIds: string[] | null) {
   const where = tenantIds ? inArray(schema.revenueShares.tenantId, tenantIds.length ? tenantIds : ["00000000-0000-0000-0000-000000000000"]) : undefined;
+  // Sums use bigint: the total can pass the 32-bit integer limit (about ₦21.4M in kobo).
   const [r] = await db.select({
-    fares: sql<number>`count(*)::int`, gross: sql<number>`coalesce(sum(${schema.revenueShares.grossKobo}),0)::int`, fee: sql<number>`coalesce(sum(${schema.revenueShares.feeKobo}),0)::int`,
-    pending: sql<number>`coalesce(sum(case when ${schema.revenueShares.status}='pending' then ${schema.revenueShares.feeKobo} end),0)::int`,
+    fares: sql<number>`count(*)::int`, gross: sql<string>`coalesce(sum(${schema.revenueShares.grossKobo}),0)::bigint`, fee: sql<string>`coalesce(sum(${schema.revenueShares.feeKobo}),0)::bigint`,
+    pending: sql<string>`coalesce(sum(case when ${schema.revenueShares.status}='pending' then ${schema.revenueShares.feeKobo} end),0)::bigint`,
   }).from(schema.revenueShares).where(where);
-  return r;
+  return { fares: Number(r?.fares ?? 0), gross: Number(r?.gross ?? 0), fee: Number(r?.fee ?? 0), pending: Number(r?.pending ?? 0) };
 }
