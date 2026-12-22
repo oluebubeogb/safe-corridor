@@ -13,6 +13,7 @@ import { ActionForm } from "@/components/admin/ActionForm";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { DELAY_REASONS, cleanDepartureRange, departuresFor, lagosDate } from "@/lib/schedules";
 import { cancelTrip, changeVehicle, clearDelay, delayTrip } from "./actions";
+import { formatCompact } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Departures" };
@@ -89,7 +90,7 @@ export default async function DeparturesPage({ searchParams }: { searchParams: P
         </div>
         <div className="mt-4 flex flex-wrap gap-2 text-sm">
           {([["Still to leave", counts.upcoming, "text-snow", "Hourglass", "upcoming"], ["Delayed", counts.delayed, counts.delayed ? "text-amber" : "text-snow", "Timer", "delayed"], ["Departed", counts.departed, "text-mint", "Bus", "departed"], ["Cancelled", counts.cancelled, counts.cancelled ? "text-[#FF8A8E]" : "text-snow", "CircleCheck", "cancelled"]] as const).map(([l, n, c, ic, key]) => (
-            <div key={l} className="min-w-36"><DrillCard compact icon={ic} label={l} value={n} tone={c} href={q({ show: key })} active={show === key} /></div>
+            <div key={l} className="min-w-36"><DrillCard compact icon={ic} label={l} value={formatCompact(n)} title={n.toLocaleString("en-NG")} tone={c} href={q({ show: key })} active={show === key} /></div>
           ))}
         </div>
         <div className="sc-panel mt-4 overflow-x-auto !p-0">

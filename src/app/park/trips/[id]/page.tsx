@@ -17,7 +17,7 @@ import { StaffHeader } from "@/components/StaffHeader";
 import { BackButton } from "@/components/ui/BackButton";
 import { AddPassenger, PaxList, TripControls, type PaxRow } from "./Boarding";
 import { LogIncidentForm } from "@/components/ops/LogIncidentForm";
-import { formatNaira } from "@/lib/money";
+import { formatNaira, formatNairaCompact } from "@/lib/money";
 import { aiFlags } from "@/lib/ai/config";
 import { ZoneHistory } from "@/components/geofence/ZoneHistory";
 import { CashDeskForm, JoinCodes, TripNoteForm } from "./DeskTools";
@@ -78,7 +78,7 @@ export default async function BoardingPage({ params, searchParams }: { params: P
             <section className="grid gap-3 sm:grid-cols-4">
               <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular"><a href="#manifest" data-drill="" className="hover:text-mint hover:underline">{boarded.length}</a></div><div className="text-xs text-snow/50">Passengers</div></div>
               <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular">{Math.max(0, row.veh.seats - boarded.length)}</div><div className="text-xs text-snow/50">Seats left</div></div>
-              <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular"><a href="#manifest" data-drill="" className="hover:text-mint hover:underline">{formatNaira(revenue)}</a></div><div className="text-xs text-snow/50">Revenue</div></div>
+              <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular" title={formatNaira(revenue)}><a href="#manifest" data-drill="" className="hover:text-mint hover:underline">{formatNairaCompact(revenue)}</a></div><div className="text-xs text-snow/50">Revenue</div></div>
               <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular">{formatNaira(fare)}</div><div className="text-xs text-snow/50">Trip fare</div></div>
             </section>
           );

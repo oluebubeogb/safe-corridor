@@ -10,7 +10,7 @@ import type { Trigger } from "@/lib/rules";
 import { addDays, lagosDate } from "@/lib/schedules";
 import { alarmReport, fillDays, periodOf, reportScope, tripReport, paymentBreakdown } from "@/lib/reports";
 import { complianceReport } from "@/lib/compliance";
-import { formatNaira } from "@/lib/money";
+import { formatNaira, formatNairaCompact, formatCompact } from "@/lib/money";
 import { drillHref, type DrillKind } from "@/lib/drill";
 import { DrillCard, DrillNumber } from "@/components/ui/Drill";
 import { Pagination } from "@/components/ui/Pagination";
@@ -25,9 +25,11 @@ const mins = (m: number | null) => (m == null ? "—" : `${Math.round(m)} min`);
 
 const KPI_ICONS: [RegExp, string][] = [[/revenue/i, "Banknote"], [/passengers boarded/i, "Users"], [/scheduled/i, "CalendarRange"], [/departed/i, "Bus"], [/on-time/i, "Timer"], [/delay/i, "Hourglass"], [/cancel/i, "CircleCheck"],
   [/false-alarm/i, "Scale"], [/acknowledge|ack/i, "Clock"], [/escalat/i, "Siren"], [/alarm/i, "Siren"], [/score/i, "ShieldCheck"], [/insurance|roadworth|licence/i, "FileText"], [/nin/i, "Fingerprint"]];
-function Kpi({ label, value, hint, tone = "", href }: { label: string; value: string | number; hint?: ReactNode; tone?: string; href?: string }) {
+function Kpi({ label, value, hint, tone = "", href, title }: { label: string; value: string | number; hint?: ReactNode; tone?: string; href?: string; title?: string }) {
   const icon = KPI_ICONS.find(([re]) => re.test(label))?.[1] ?? "Gauge";
-  return href ? <DrillCard icon={icon} label={label} value={value} hint={hint} tone={tone} href={href} /> : <StatCard icon={icon} label={label} value={value} hint={hint} tone={tone} />;
+  const shown = typeof value === "number" ? formatCompact(value) : value;
+  const exact = title ?? (typeof value === "number" ? value.toLocaleString("en-NG") : undefined);
+  return href ? <DrillCard icon={icon} label={label} value={shown} title={exact} hint={hint} tone={tone} href={href} /> : <StatCard icon={icon} label={label} value={shown} title={exact} hint={hint} tone={tone} />;
 }
 
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; operator?: string; range?: string; page?: string; size?: string; routes_page?: string; flags_page?: string }> }) {
@@ -70,11 +72,11 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Kpi label="Trips scheduled" value={trips.trips} href={D("trips")} hint={<DrillHint href={D("trips", { scheduled: 1 })} n={trips.fromSchedules} text="from recurring schedules" />} />
         <Kpi label="Departed" value={trips.departed} href={D("trips", { departed: 1 })} hint={<DrillHint href={D("trips", { arrived: 1 })} n={trips.arrived} text="arrived" />} />
-        <Kpi label="On-time departures" value={pct(trips.onTime, trips.departed)} href={D("trips", { onTime: 1 })} hint={`${trips.onTime} of ${trips.departed} · ≤15 min late`} tone="text-mint" />
+        <Kpi label="On-time departures" value={pct(trips.onTime, trips.departed)} href={D("trips", { onTime: 1 })} hint={`${formatCompact(trips.onTime)} of ${formatCompact(trips.departed)} · ≤15 min late`} tone="text-mint" />
         <Kpi label="Average departure delay" value={mins(trips.avgDelayMin)} href={D("trips", { late: 1 })} hint="Late departures" />
         <Kpi label="Cancelled" value={trips.cancelled} hint={pct(trips.cancelled, trips.trips) + " of trips"} tone={trips.cancelled ? "text-amber" : ""} href={D("trips", { status: "cancelled" })} />
         <Kpi label="Passengers boarded" value={trips.passengers} href={paxHref({ status: "boarded" })} />
-        <Kpi label="Revenue recorded" value={formatNaira(trips.revenueKobo)} href={D("trips", { revenue: 1 })} hint={<DrillHint href={paxHref({ paid: "1" })} n={trips.payingPassengers} text="with a fare entered" />} />
+        <Kpi label="Revenue recorded" value={formatNairaCompact(trips.revenueKobo)} title={formatNaira(trips.revenueKobo)} href={D("trips", { revenue: 1 })} hint={<DrillHint href={paxHref({ paid: "1" })} n={trips.payingPassengers} text="with a fare entered" />} />
       </div>
       <Panel title="Trips per day" className="mt-3">
         {trips.perDay.length === 0 ? <Empty>No trips in this period.</Empty> : (
@@ -95,7 +97,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <div className="mt-6"><CardHeader icon="Siren" title="Alarms" /></div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Kpi label="Alarms" value={alarms.alarms} href={D("incidents")} hint={<DrillHint href={D("incidents", { confirmed: 1 })} n={alarms.confirmed} text="confirmed emergencies" />} />
-        <Kpi label="False-alarm rate" value={alarms.falseAlarmRate == null ? "—" : `${Math.round(alarms.falseAlarmRate * 100)}%`} hint={`${alarms.falseAlarms} of ${alarms.decided} decided`} href={D("incidents", { status: "false_alarm" })} />
+        <Kpi label="False-alarm rate" value={alarms.falseAlarmRate == null ? "—" : `${Math.round(alarms.falseAlarmRate * 100)}%`} hint={`${formatCompact(alarms.falseAlarms)} of ${formatCompact(alarms.decided)} decided`} href={D("incidents", { status: "false_alarm" })} />
         <Kpi label="Median time to acknowledge" value={secs(alarms.ackP50)} tone="text-mint" href={D("incidents")} />
         <Kpi label="90th percentile ack time" value={secs(alarms.ackP90)} href={D("incidents")} />
         <Kpi label="Missed ack deadline" value={alarms.ackMissed} tone={alarms.ackMissed ? "text-amber" : ""} href={D("incidents", { ackMissed: 1 })} />
@@ -160,5 +162,5 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
 
 /** A small count inside a card hint that opens its own list. */
 function DrillHint({ href, n, text }: { href: string; n: number; text: string }) {
-  return <span><DrillNumber value={n} href={href}>{n}</DrillNumber> {text}</span>;
+  return <span><DrillNumber value={n} href={href}>{formatCompact(n)}</DrillNumber> {text}</span>;
 }

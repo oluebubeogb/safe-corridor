@@ -64,12 +64,12 @@ export function CardHeader({ icon, title, hint, right, info }: { icon?: string; 
 }
 
 /** A figure card with an icon; the value is plain text colour unless a tone is passed for a state that matters. */
-export function StatCard({ icon, label, value, hint, tone = "", compact = false }: { icon: string; label: string; value: ReactNode; hint?: ReactNode; tone?: string; compact?: boolean }) {
+export function StatCard({ icon, label, value, hint, tone = "", compact = false, title }: { icon: string; label: string; value: ReactNode; hint?: ReactNode; tone?: string; compact?: boolean; /** Exact value shown on hover when the card shows a short form. */ title?: string }) {
   return (
     <div className={`sc-panel flex items-start gap-3 ${compact ? "!p-3" : "!p-4"}`} data-testid="stat-card">
       <NavIcon name={icon} size="sm" className="mt-0.5" />
       <div className="min-w-0">
-        <div className={`${compact ? "text-xl" : "text-2xl"} font-semibold tabular leading-tight ${tone}`}>{value}</div>
+        <div title={title} className={`${compact ? "text-xl" : "text-2xl"} font-semibold tabular leading-tight ${tone}`}>{value}</div>
         <div className="mt-0.5 text-sm text-snow/70">{label}</div>
         {hint && <div className="text-xs text-snow/40">{hint}</div>}
       </div>

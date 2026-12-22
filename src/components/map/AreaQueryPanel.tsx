@@ -14,6 +14,7 @@ import { fmtDist } from "@/lib/mapTools";
 import { InfoTip } from "@/components/ui/Tooltip";
 import { useMapStyle } from "@/lib/client/mapStyle";
 import { themeFor } from "@/lib/theme";
+import { formatCompact } from "@/lib/money";
 import { addLandmarkSymbolLayer, landmarkFeatureProps, landmarkSymbolLayerIds } from "@/lib/map/landmarkSymbols";
 import { addHighlightLayer, fadeInHighlight, hostVehicleId, needsQueryMarker } from "@/lib/map/highlight";
 import { QUERY_HOVER_LAYERS, registerHoverSource, resolveQueryFeature } from "@/lib/map/hover";
@@ -75,7 +76,7 @@ function StatRow({ s, icon: S, disabled, onOpen }: { s: AreaResult["stats"][numb
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2">
             <span className="truncate text-[12.5px] font-medium">{s.label}</span>
-            <span className={`ml-auto shrink-0 text-[12.5px] font-semibold tabular ${countTone(s.tone)}`}>{s.value.toLocaleString("en-NG")}</span>
+            <span className={`ml-auto shrink-0 text-[12.5px] font-semibold tabular ${countTone(s.tone)}`} title={s.value.toLocaleString("en-NG")}>{formatCompact(s.value)}</span>
           </span>
           {s.sub && <span className="block truncate text-[11px] text-snow/50">{s.sub}</span>}
         </span>
@@ -290,7 +291,7 @@ export default function AreaQueryPanel({ map, target, candidates, onPick, onDraw
                 const S = ICON[sec(s.section)?.icon ?? "pin"] ?? Landmark;
                 return (
                   <button key={s.key} onClick={() => push({ kind: "section", id: s.section })} disabled={!sec(s.section)?.items.length} className="group rounded-xl bg-fg/[.04] px-2.5 py-2 text-left ring-1 ring-transparent transition hover:bg-fg/[.07] hover:ring-mint/30 disabled:cursor-default disabled:hover:bg-fg/[.04] disabled:hover:ring-transparent" data-testid="area-stat">
-                    <div className="flex items-center gap-1.5"><span className="sc-ico sc-ico-sm" data-on={s.value > 0 ? "true" : undefined}><S /></span><span className={`tabular text-lg font-semibold ${countTone(s.tone)}`}>{s.value.toLocaleString("en-NG")}</span></div>
+                    <div className="flex items-center gap-1.5"><span className="sc-ico sc-ico-sm" data-on={s.value > 0 ? "true" : undefined}><S /></span><span className={`tabular text-lg font-semibold ${countTone(s.tone)}`} title={s.value.toLocaleString("en-NG")}>{formatCompact(s.value)}</span></div>
                     <div className="mt-0.5 truncate text-[11px] font-medium text-snow/70">{s.label}</div>
                     {s.sub && <div className="truncate text-[10.5px] text-snow/45">{s.sub}</div>}
                   </button>

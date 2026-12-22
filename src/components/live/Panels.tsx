@@ -9,6 +9,7 @@ import type { LngLat } from "./track";
 import { ArrowLeft, Building2, CarFront, CircleCheck, ChevronRight, Clock3, Navigation, Radar, Radio, Route as RouteIcon, Siren, TriangleAlert } from "lucide-react";
 import { MessagesButton } from "@/components/messages/MessagesButton";
 import { THEME_TOGGLE_KEY } from "@/lib/client/mapStyle";
+import { formatCompact } from "@/lib/money";
 
 export type MapStyle = "dark" | "light" | "osm";
 export interface Filters { kinds: string[]; statuses: string[]; operator: string; routes: boolean; advisories: boolean; /** FRSC critical corridors layer (undefined hides the switch). */ frsc?: boolean; /** Staff only: the geofence layer (undefined hides the switch). */ zones?: boolean }
@@ -333,7 +334,7 @@ export function NetworkNow({ feed, onVehicle, onPlace, extras }: { feed: Feed; o
     <div className="grid grid-cols-2 gap-1.5" data-testid="net-now">
       {tiles.map(([k, n, ic, tone]) => (
         <button key={k} onClick={() => go(k, tileClick[k])} className="group rounded-lg bg-fg/[.04] px-2 py-1.5 text-left ring-1 ring-transparent hover:bg-fg/[.07] hover:ring-mint/30" data-testid="net-stat" aria-label={`${NET_LABEL[k]}: ${n}. Show list`}>
-          <div className="flex items-center justify-between"><span className={`tabular text-lg font-semibold leading-none ${tone}`}>{Number(n).toLocaleString("en-NG")}</span><span className={`sc-ico sc-ico-sm group-hover:text-snow ${tone || "text-snow/60"}`}>{ic}</span></div>
+          <div className="flex items-center justify-between"><span className={`tabular text-lg font-semibold leading-none ${tone}`} title={Number(n).toLocaleString("en-NG")}>{formatCompact(Number(n))}</span><span className={`sc-ico sc-ico-sm group-hover:text-snow ${tone || "text-snow/60"}`}>{ic}</span></div>
           <div className="mt-0.5 text-[10px] text-snow/50">{NET_LABEL[k]}</div>
         </button>
       ))}
@@ -385,7 +386,7 @@ export function NetworkNow({ feed, onVehicle, onPlace, extras }: { feed: Feed; o
           })}
         </ul>
       ) : <p className="text-[12px] text-snow/50">None on the map right now.</p>}
-      {list && total != null && total > list.length && <p className="mt-1 text-[10px] text-snow/45">{list.length} of {total.toLocaleString("en-NG")} are on the map now.</p>}
+      {list && total != null && total > list.length && <p className="mt-1 text-[10px] text-snow/45">{list.length} of {formatCompact(total)} are on the map now.</p>}
     </div>
   );
 }

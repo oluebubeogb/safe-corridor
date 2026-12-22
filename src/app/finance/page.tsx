@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { requireViewer } from "@/lib/guard";
 import { financeScope } from "@/lib/financeScope";
 import { ledgerTotals, statementsPage } from "@/lib/settlement";
-import { formatNaira } from "@/lib/money";
+import { formatNaira, formatNairaCompact, formatCompact } from "@/lib/money";
 import { getSettings } from "@/lib/settings";
 import { providerName, providerProblems } from "@/lib/payments";
 import { AdminPage, Panel, Badge } from "@/components/admin/ui";
@@ -41,8 +41,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     <AdminPage v={v} active="/finance" title="Finance"
       actions={<a href="/api/finance/statements.csv" className="btn btn-ghost btn-sm">Export CSV</a>}>
       <div className="grid gap-3 sm:grid-cols-4">
-        {([["Fares recorded", String(tot.fares), "Receipt", {}], ["Gross fares", formatNaira(tot.gross), "Banknote", {}], ["Platform fees", formatNaira(tot.fee), "Scale", {}], ["Fees not yet settled", formatNaira(tot.pending), "Hourglass", { status: "pending" }]] as const).map(([l, n, ic, f]) => (
-          <DrillCard key={l} icon={ic} label={l} value={n} href={drillHref("fares", f)} />
+        {([["Fares recorded", formatCompact(tot.fares), "Receipt", {}, formatCompact(tot.fares)], ["Gross fares", formatNairaCompact(tot.gross), "Banknote", {}, formatNaira(tot.gross)], ["Platform fees", formatNairaCompact(tot.fee), "Scale", {}, formatNaira(tot.fee)], ["Fees not yet settled", formatNairaCompact(tot.pending), "Hourglass", { status: "pending" }, formatNaira(tot.pending)]] as const).map(([l, n, ic, f, t]) => (
+          <DrillCard key={l} icon={ic} label={l} value={n} title={t} href={drillHref("fares", f)} />
         ))}
       </div>
       {problems.length > 0 && <Panel title="Payment provider"><ul className="list-disc pl-5 text-sm text-amber">{problems.map((p) => <li key={p}>{p}</li>)}</ul></Panel>}

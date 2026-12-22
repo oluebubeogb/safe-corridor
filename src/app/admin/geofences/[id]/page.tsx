@@ -12,6 +12,7 @@ import { canEditZone, canSeeZone, zoneEventWhere } from "@/lib/geofence/access";
 import { windowLabel, ZONE_KIND_COLOR, ZONE_KIND_LABEL, isZoneKind } from "@/lib/geofence/core";
 import { drillHref } from "@/lib/drill";
 import { fmtArea } from "@/lib/mapTools";
+import { formatCompact } from "@/lib/money";
 import { polygonAreaM2, type LngLat } from "@/lib/geo";
 import { getArea } from "@/lib/areas";
 import { canUseControlRoom } from "@/lib/nav";
@@ -52,7 +53,7 @@ export default async function GeofencePage({ params, searchParams }: { params: P
     from geofence_revisions r where r.geofence_id = ${id}::uuid order by r.rev desc limit 20`).catch(() => []);
   const wat = (d: Date | string) => new Intl.DateTimeFormat("en-NG", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }).format(new Date(d));
   const stat = (label: string, n: number, href?: string) => (
-    <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular">{href ? <Link href={href} data-drill="" className="hover:text-mint hover:underline">{n}</Link> : n}</div><div className="text-xs text-snow/50">{label}</div></div>
+    <div className="card p-4 text-center"><div className="text-2xl font-semibold tabular" title={n.toLocaleString("en-NG")}>{href ? <Link href={href} data-drill="" className="hover:text-mint hover:underline">{formatCompact(n)}</Link> : formatCompact(n)}</div><div className="text-xs text-snow/50">{label}</div></div>
   );
   return (
     <AdminPage v={v} active="/admin/geofences" title={g.name} icon="Hexagon" wide back={{ fallback: "/admin/geofences", label: "Geofences" }}
