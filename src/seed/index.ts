@@ -8,7 +8,7 @@ import { seedBase } from "./base";
  * Postgres error instead of hanging the container start. The web server repeats seedBase at startup (src/instrumentation.ts) as a backstop.
  */
 console.log("[seed] start");
-const timer = setTimeout(() => { console.error("[seed] timed out after 90s; continuing without seeding (the web server retries at startup)"); process.exit(1); }, 90_000);
+const timer = setTimeout(() => { console.error("[seed] timed out after 240s; continuing without seeding (the web server retries at startup)"); process.exit(1); }, 240_000);
 timer.unref();
 const client = postgres(process.env.DATABASE_URL ?? "postgres://app:app@localhost:5432/safecorridor", {
   max: 1, prepare: false, connect_timeout: 15, idle_timeout: 5, onnotice: () => {},
@@ -30,5 +30,6 @@ try {
   process.exitCode = 1;
 } finally {
   await client.end({ timeout: 5 });
-  if (process.env.SEED_DEMO === "true") { const { sql } = await import("@/db"); await sql.end({ timeout: 5 }); }
+  // The imported app modules share one pool; close it so the script exits at once instead of waiting on idle sockets.
+  try { const { sql } = await import("@/db"); await sql.end({ timeout: 5 }); } catch {}
 }

@@ -5,7 +5,8 @@ export async function register() {
     try {
       const { seedBase } = await import("./seed/base"); await seedBase();
       const { seedDemoManifests } = await import("./lib/demo/fillManifests"); await seedDemoManifests();
-      console.log("[startup] base seed ok");
+      const { backfillRevenueShares } = await import("./lib/manifest"); const shares = await backfillRevenueShares();
+      console.log(`[startup] base seed ok${shares ? `, revenue shares added ${shares}` : ""}`);
     }
     catch (e) { console.error("[startup] base seed failed:", (e as Error).message); }
   }, 1500);
