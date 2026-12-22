@@ -255,6 +255,8 @@ export async function seedDemoAccounts(env: Record<string, string | undefined> =
   console.log(`[demo-accounts] critical corridor convoys: ${gov.corridor.join(", ")} (govdriver3.sc, govdriver4.sc). FRSC liaison: frscliaison.sc.`);
   const { seedDemoGeofences } = await import("./geofences");
   await seedDemoGeofences();
+  const { backfillRevenueShares } = await import("@/lib/manifest");
+  await backfillRevenueShares();
   return { tenants: tid, users: uid, trips: { boarding: trip1.id, onRoad: trip2.id, behind: trip3.id }, codes: { boarding: trip1.code, onRoad: trip2.code, behind: trip3.code } };
 }
 

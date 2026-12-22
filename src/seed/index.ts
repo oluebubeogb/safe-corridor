@@ -19,6 +19,9 @@ try {
   // Empty demo trips (the map simulation) get a realistic manifest; leftover "Next of kin of …" names are rewritten.
   const { seedDemoManifests } = await import("@/lib/demo/fillManifests");
   await seedDemoManifests();
+  const { backfillRevenueShares } = await import("@/lib/manifest");
+  const shares = await backfillRevenueShares();
+  if (shares) console.log(`[seed] revenue shares: added ${shares}`);
   if ((process.env.SEED_DEMO ?? "false") === "true") { const { seedDemo } = await import("./demo"); await seedDemo(); }
   console.log("[seed] done");
 } catch (e) {

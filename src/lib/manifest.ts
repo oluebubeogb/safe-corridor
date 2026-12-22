@@ -1,5 +1,5 @@
 import { createHash } from "crypto";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { decrypt } from "./crypto";
 import { maskNin } from "./directory";
@@ -80,6 +80,36 @@ export async function recordRevenueShares(tripId: string) {
     n += ins.length;
   }
   return n;
+}
+
+/**
+ * Creates the missing revenue shares for trips that departed or arrived without them (seeded and simulated trips).
+ * Same rules as recordRevenueShares: one row per paid fare that is not a no-show. Idempotent.
+ */
+export async function backfillRevenueShares() {
+  const [todo] = await db.execute<{ n: number }>(sql`
+    select 1::int as n from trips t join passengers p on p.trip_id = t.id
+    where t.status in ('departed', 'arrived') and p.fare_paid_kobo > 0 and p.boarding_status <> 'no_show'
+      and not exists (select 1 from revenue_shares s where s.passenger_id = p.id)
+    limit 1`);
+  if (!todo) return 0;
+  const { feeBps } = await getSettings();
+  const [r] = await db.execute<{ n: number }>(sql`
+    with ins as (
+      insert into revenue_shares (tenant_id, trip_id, passenger_id, service_date, channel, gross_kobo, fee_bps, fee_kobo, operator_kobo)
+      select t.tenant_id, t.id, p.id,
+        to_char(coalesce(t.departed_at, t.manifest_closed_at, t.scheduled_at) at time zone 'Africa/Lagos', 'YYYY-MM-DD'),
+        case when p.booking_id is not null or p.payment_method = 'online' then 'online' else 'cash' end,
+        p.fare_paid_kobo, ${feeBps},
+        round(p.fare_paid_kobo * ${feeBps} / 10000.0)::int,
+        p.fare_paid_kobo - round(p.fare_paid_kobo * ${feeBps} / 10000.0)::int
+      from trips t join passengers p on p.trip_id = t.id
+      where t.status in ('departed', 'arrived') and p.fare_paid_kobo > 0 and p.boarding_status <> 'no_show'
+      on conflict (passenger_id) do nothing
+      returning 1
+    )
+    select count(*)::int as n from ins`);
+  return r?.n ?? 0;
 }
 
 export async function verifyManifestPdf(tripId: string) {

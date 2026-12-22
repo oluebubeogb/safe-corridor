@@ -7,6 +7,7 @@ import CORRIDORS from "./routes.json";
 import { getSettings } from "@/lib/settings";
 import { generateScheduledTrips } from "@/lib/schedules";
 import { fillEmptyDemoManifests } from "./fillManifests";
+import { backfillRevenueShares, recordRevenueShares } from "@/lib/manifest";
 import { routePaths } from "@/lib/routePaths";
 
 /**
@@ -205,6 +206,7 @@ export async function addDemo(now = new Date()) {
 
   await advanceDemo(now);
   await fillEmptyDemoManifests();
+  await backfillRevenueShares().catch((e) => console.error("[demo] revenue shares", e));
   return { added: true, trips: trips.length };
 }
 
@@ -380,7 +382,11 @@ export async function advanceDemo(now = new Date(), opts: { watched?: boolean } 
     const p = paths.get(t.routeId) ?? [];
     if (t.status === "boarding" && t.scheduledAt.getTime() <= nowMs) {
       if (!p.length) continue;
-      updates.push(db.update(schema.trips).set({ status: "departed", departedAt: now, progress: 0, lastLat: p[0][1], lastLon: p[0][0], lastFixAt: now }).where(eq(schema.trips.id, t.id)));
+      updates.push((async () => {
+        const moved = await db.update(schema.trips).set({ status: "departed", departedAt: now, progress: 0, lastLat: p[0][1], lastLon: p[0][0], lastFixAt: now })
+          .where(and(eq(schema.trips.id, t.id), eq(schema.trips.status, "boarding"))).returning({ id: schema.trips.id });
+        if (moved.length) await recordRevenueShares(t.id).catch((e) => console.error("[demo] revenue shares", t.id, e));
+      })());
       continue;
     }
     if (t.status === "departed" && t.departedAt) {
