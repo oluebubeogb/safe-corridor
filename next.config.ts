@@ -9,7 +9,8 @@ const csp = [
   `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""} https://maps.googleapis.com https://maps.gstatic.com`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "img-src 'self' data: blob: https:",
-  `connect-src 'self' https:${dev ? " ws: http://localhost:*" : ""}`,
+  // wss: is needed for the LiveKit live audio/video of Smart SOS; https: does not cover wss:.
+  `connect-src 'self' https: wss:${dev ? " ws: http://localhost:*" : ""}`,
   "worker-src 'self' blob:",
   "child-src 'self' blob:",
   "font-src 'self' data: https:",
