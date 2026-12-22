@@ -29,5 +29,8 @@ export async function POST(req: Request) {
   if (!fixes.length) return NextResponse.json({ ok: true, accepted: 0 });
   const r = await recordPrivateFixes(phoneHash, body.tripId, fixes);
   if ("error" in r) return NextResponse.json({ ok: false, error: r.error }, { status: 403 });
+  // Live Smart SOS trail: forward the newest fix when an SOS is open on this trip.
+  const lastFix = fixes[fixes.length - 1]!;
+  try { const { pushLocationForTrip } = await import("@/lib/smartsos"); await pushLocationForTrip(body.tripId, lastFix.lat, lastFix.lon, null, 8_000); } catch { /* best effort */ }
   return NextResponse.json(r);
 }

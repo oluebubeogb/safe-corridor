@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CircleCheck, Flag, MessageSquare, Share2, Siren } from "lucide-react";
 import { Banner } from "@/components/app/AppShell";
-import { Result, type ActionResult } from "@/components/admin/ActionForm";
+import { Result, type ActionResult, type SmartSosToken } from "@/components/admin/ActionForm";
+import { SosLivePublisher } from "@/components/sos/SosLivePublisher";
 import { checkInMyTrip, endMyTrip, shareMyTrip, sosMyTrip, textMyNok, unshareMyTrip } from "./privateActions";
 
 type Fix = { lat: number; lon: number; speed: number | null; heading: number | null; at: string };
@@ -22,6 +23,7 @@ export function PrivateLive({ tripId, code, dueCheckin, shared, hasNok }: { trip
   const [res, setRes] = useState<ActionResult>({});
   const [pending, start] = useTransition();
   const [sosArm, setSosArm] = useState(false);
+  const [smart, setSmart] = useState<SmartSosToken | null>(null);
   const buf = useRef<Fix[]>([]);
   const [alerts, setAlerts] = useState<ZoneAlert[]>([]);
   const loadAlerts = useCallback(async () => {
@@ -102,10 +104,11 @@ export function PrivateLive({ tripId, code, dueCheckin, shared, hasNok }: { trip
         <button className="btn btn-alert btn-lg w-full !rounded-2xl py-4 text-lg font-bold tracking-wide" onClick={() => setSosArm(true)} data-testid="private-sos"><Siren className="h-5 w-5" aria-hidden />SOS</button>
       ) : (
         <Banner tone="alert" icon="Siren" title="Send an SOS?" action={<div className="grid w-full grid-cols-2 gap-2">
-          <button className="btn btn-alert font-bold" disabled={pending} onClick={() => { setSosArm(false); run(async () => { await flush(); return sosMyTrip(tripId, at()); }, false); }} data-testid="private-sos-confirm">Send SOS</button>
+          <button className="btn btn-alert font-bold" disabled={pending} onClick={() => { setSosArm(false); start(async () => { await flush(); const r = await sosMyTrip(tripId, at()); setRes(r); if (r.smart) setSmart(r.smart); }); }} data-testid="private-sos-confirm">Send SOS</button>
           <button className="btn btn-soft" onClick={() => setSosArm(false)}>Cancel</button>
         </div>}>The 24/7 control room gets your location.</Banner>
       )}
+      {smart && <SosLivePublisher token={smart} />}
       <button className="btn btn-ghost w-full" disabled={pending} onClick={() => { if (window.confirm(`End trip ${code}? Tracking stops.`)) run(async () => { await flush(); localStorage.removeItem(KEY(tripId)); return endMyTrip(tripId); }); }}><Flag className="h-4 w-4" aria-hidden />I have arrived · end trip</button>
       <Result s={res} />
     </div>

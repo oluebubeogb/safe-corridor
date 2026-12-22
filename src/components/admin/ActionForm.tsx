@@ -1,7 +1,8 @@
 "use client";
 import { useActionState, useEffect, useRef, type ReactNode } from "react";
 
-export type ActionResult = { error?: string; ok?: string; secret?: string; secretLabel?: string; at?: number };
+export type SmartSosToken = { url: string; room: string; token: string };
+export type ActionResult = { error?: string; ok?: string; secret?: string; secretLabel?: string; at?: number; smart?: SmartSosToken | null };
 type Action = (prev: ActionResult, fd: FormData) => Promise<ActionResult>;
 
 /** A server-action form with an inline result. A one-time secret (temporary password, recovery codes) is shown once, with a copy button. */

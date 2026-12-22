@@ -330,7 +330,9 @@ export async function privateSos(phoneHash: string, tripId: string, at?: { lat: 
     tripId, vehicleId: own.t.vehicleId, tenantId: own.t.tenantId, trigger: "panic", silent: false,
     lat: at?.lat ?? own.t.lastLat, lon: at?.lon ?? own.t.lastLon, data: { source: "private_traveller", via: "sos", note: note?.slice(0, 200) ?? null },
   });
-  return { ok: "SOS sent. The 24/7 control room has your position and is responding. If you can, call 112.", incidentId: r.incident.id, created: r.created } as const;
+  const { publisherForIncident } = await import("./smartsos");
+  const smart = await publisherForIncident(r.incident.id, `private-${phoneHash.slice(0, 12)}`);
+  return { ok: "SOS sent. The 24/7 control room has your position and is responding. If you can, call 112.", incidentId: r.incident.id, created: r.created, smart } as const;
 }
 
 /* ---------------- Share link for next of kin ---------------- */

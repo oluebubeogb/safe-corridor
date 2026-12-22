@@ -148,6 +148,13 @@
       "when": 1797700000000,
       "tag": "0020_agency_integrations",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797800000000,
+      "tag": "0021_smart_sos_sessions",
+      "breakpoints": true
     }
   ]
 }

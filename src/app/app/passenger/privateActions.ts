@@ -75,7 +75,7 @@ export async function sosMyTrip(tripId: string, at: At, note?: string): Promise<
   const who = await me();
   if (!who) return { error: "Sign in again, or call 112." };
   const r = await P.privateSos(who.phoneHash, tripId, okAt(at), note ?? null);
-  return "error" in r ? { error: r.error } : { ok: r.ok };
+  return "error" in r ? { error: r.error } : { ok: r.ok, smart: r.smart };
 }
 export async function shareMyTrip(tripId: string): Promise<ActionResult> {
   const m = await gate(); if ("error" in m) return m;

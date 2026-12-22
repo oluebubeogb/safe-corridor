@@ -131,6 +131,7 @@ The image follows the Mary League patterns: `node:24-bookworm-slim` multi-stage,
 | `AI_TIMEOUT_MS` / `AI_COST_TABLE` | no | Default 60000. Optional JSON price overrides for the cost estimate on `/admin/ai`. |
 | `DISABLE_PGVECTOR` | no | Set to `1` to ignore pgvector even when installed. |
 | `RETENTION_DAYS` | no | Default 90. |
+| `SSOS_BASE_URL` / `SSOS_API_KEY` / `SSOS_WEBHOOK_SECRET` | no | Smart SOS partner API (https://github.com/oluebubeogb/smart-sos). Blank base URL = Smart SOS is off and SOS behaves as before. When set, every SOS incident (passenger ticket, passenger app, private trip, cab ride, driver panic, tracker `sos`) opens a Smart SOS session: the phone shares live GPS, microphone audio and camera (LiveKit), the control room watches live and plays saved clips on the incident page, and Smart SOS ends the session on close. Set the webhook URL in Smart SOS to `$APP_URL/api/smartsos/webhook` (it is also sent as `callback_url`). |
 | `WORKER_TICK_MS` | no | Default 10000. Worker tick while someone is watching the live map or something real is happening (open incident, departed real trip, queued text). |
 | `WORKER_IDLE_TICK_MS` | no | Default 60000, never below `WORKER_TICK_MS`. Worker tick when nobody is watching and nothing real is happening. Needs Redis to know who is watching; without Redis the worker always uses `WORKER_TICK_MS`. See "Load and tuning". |
 | `SIM_HISTORY_HOURS` | no | Default 24 (1–72). How long simulated position history is kept for map replay. |

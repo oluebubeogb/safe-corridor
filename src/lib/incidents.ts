@@ -106,11 +106,14 @@ export async function confirm(id: string, userId: string, note?: string) {
   return getIncident(id);
 }
 
-/** Follow-ups that must never break raising an alarm: live push, proximity warnings, automatic agency feed. */
+/** Follow-ups that must never break raising an alarm: live push, proximity warnings, automatic agency feed, Smart SOS. */
 async function afterIncident(id: string, fresh: boolean) {
   try { const { publishLive } = await import("./bus"); await publishLive("incident", { incidentId: id }); } catch (e) { console.error("[incident] live push failed", e); }
   try { const { runProximity } = await import("./proximity"); await runProximity(id, { force: true }); } catch (e) { console.error("[incident] proximity failed", e); }
-  if (fresh) { try { const { autoFeedAgencies } = await import("./agency"); await autoFeedAgencies(id); } catch (e) { console.error("[incident] agency feed failed", e); } }
+  if (fresh) { try { const { autoFeedAgencies } = await import("./agency"); await autoFeedAgencies(id); } catch (e) { console.error("[incident] agency feed failed", e); }
+  // Smart SOS: open a live session for SOS triggers (panic, duress, passenger panic). Skipped when not configured.
+  try { const { ensureForIncident } = await import("./smartsos"); await ensureForIncident(id); } catch (e) { console.error("[incident] smart sos failed", e); }
+}
 }
 
 /** Next of kin are contacted only for a confirmed emergency, with a calm message and no live location. */
@@ -140,6 +143,7 @@ export async function notifyNextOfKin(id: string, actorUserId: string | null) {
 export async function falseAlarm(id: string, userId: string, reason: string) {
   await db.update(schema.incidents).set({ status: "false_alarm", closedAt: new Date(), outcome: reason, ackAt: new Date() }).where(eq(schema.incidents.id, id));
   await appendEvent(id, "false_alarm", userId, reason);
+  try { const { endForIncident } = await import("./smartsos"); await endForIncident(id, { by: "false alarm", actorUserId: userId }); } catch (e) { console.error("[incident] smart sos end failed", e); }
 }
 
 export async function handoff(id: string, agencyTenantId: string, userId: string, note?: string) {
@@ -157,6 +161,7 @@ export async function handoff(id: string, agencyTenantId: string, userId: string
 export async function closeIncident(id: string, userId: string, outcome: string) {
   await db.update(schema.incidents).set({ status: "closed", closedAt: new Date(), outcome }).where(eq(schema.incidents.id, id));
   await appendEvent(id, "closed", userId, outcome);
+  try { const { endForIncident } = await import("./smartsos"); await endForIncident(id, { by: "incident closed", actorUserId: userId }); } catch (e) { console.error("[incident] smart sos end failed", e); }
 }
 
 export async function addNote(id: string, userId: string, note: string) { await appendEvent(id, "note", userId, note); }

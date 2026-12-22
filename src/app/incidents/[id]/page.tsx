@@ -28,8 +28,9 @@ import type { LngLat } from "@/lib/geo";
 import { aiFlags } from "@/lib/ai/config";
 import { getBrief } from "@/lib/ai/brief";
 import { AiIncidentPanel, PublishedBrief } from "./AiPanel";
+import { SmartSosPanel } from "./SmartSosPanel";
 
-const EVENT_LABEL: Record<string, string> = { ai_brief: "AI brief", ai_triage: "AI triage suggestion", severity_set: "Severity set" };
+const EVENT_LABEL: Record<string, string> = { ai_brief: "AI brief", ai_triage: "AI triage suggestion", severity_set: "Severity set", smart_sos: "Smart SOS session", smart_sos_ended: "Smart SOS ended", smart_sos_watch: "Smart SOS watched" };
 
 export const dynamic = "force-dynamic";
 const t = (d: Date) => new Intl.DateTimeFormat("en-NG", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Africa/Lagos" }).format(d);
@@ -114,6 +115,7 @@ export default async function IncidentPage({ params, searchParams }: { params: P
           {operatorOk && <AiIncidentPanel id={i.id} brief={brief} briefOn={ai.agencyBrief} triageOn={ai.triage} severity={i.severity} hasDescription={!!i.description} />}
           {!operatorOk && brief?.status === "published" && <PublishedBrief body={brief.body} at={brief.publishedAt} />}
           <IncidentActions id={i.id} status={i.status} canOperate={operatorOk} agencies={agencies} handedTo={handedTo} />
+          {operatorOk && <SmartSosPanel id={i.id} canOperate={operatorOk} />}
           <AgencyPanel id={i.id} active={["open", "acknowledged", "confirmed"].includes(i.status)} isAgency={agencyOk && !operatorOk} myAck={myAck}
             grants={grants.map((g) => ({ agency: g.agency, kind: g.kind, source: g.g.source, ackAt: g.g.ackAt?.toISOString() ?? null }))}
             dispatches={disp.map((d) => ({ id: d.d.id, agency: d.agency, unit: d.d.unit, status: d.d.status, etaMin: d.d.etaMin, at: d.d.createdAt.toISOString() }))} comms={comms} />

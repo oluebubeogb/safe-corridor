@@ -411,6 +411,28 @@ export const incidentEvents = pgTable("incident_events", {
   hash: text("hash").notNull(),
 });
 
+/** One Smart SOS session per incident (partner API). Live location, audio/video (LiveKit) and clips live on the Smart SOS side. */
+export const smartSosSessions = pgTable("smart_sos_sessions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  incidentId: uuid("incident_id").notNull().references(() => incidents.id, { onDelete: "cascade" }),
+  /** Session id returned by Smart SOS (POST /sessions). */
+  sessionId: text("session_id").notNull(),
+  externalRef: text("external_ref").notNull(),
+  /** starting | active | ended | error */
+  status: text("status").notNull().default("starting"),
+  deviceId: text("device_id"),
+  livekitRoom: text("livekit_room"),
+  lat: doublePrecision("lat"),
+  lon: doublePrecision("lon"),
+  lastLocationAt: timestamp("last_location_at", { withTimezone: true }),
+  lastError: text("last_error"),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  endedBy: text("ended_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("smart_sos_session_incident").on(t.incidentId), index("smart_sos_session_status").on(t.status)]);
+
 export const outbox = pgTable("outbox", {
   id: uuid("id").primaryKey().defaultRandom(),
   channel: text("channel").notNull(),

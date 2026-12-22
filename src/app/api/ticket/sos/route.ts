@@ -6,6 +6,7 @@ import { checkTicketToken } from "@/lib/crypto";
 import { raiseIncident } from "@/lib/incidents";
 import { allowShared } from "@/lib/rateLimit";
 import { requestIp } from "@/lib/net";
+import { publisherForIncident } from "@/lib/smartsos";
 
 const Body = z.object({ pid: z.string().uuid(), t: z.string().min(10).max(64), lat: z.number().min(-90).max(90).nullable().optional(), lon: z.number().min(-180).max(180).nullable().optional() });
 
@@ -20,5 +21,7 @@ export async function POST(req: Request) {
     tripId: row.trip.id, vehicleId: row.trip.vehicleId, tenantId: row.trip.tenantId, trigger: "passenger_panic", silent: true,
     lat: b.data.lat ?? row.trip.lastLat, lon: b.data.lon ?? row.trip.lastLon, data: { seat: row.p.seatNo, phoneLocation: b.data.lat != null },
   });
-  return NextResponse.json({ ok: true, ref: incident.id.slice(0, 8).toUpperCase() });
+  // Smart SOS: when configured, the phone gets a publisher token so the control room can listen and watch live.
+  const smart = await publisherForIncident(incident.id, `ticket-${row.p.id.slice(0, 8)}`);
+  return NextResponse.json({ ok: true, ref: incident.id.slice(0, 8).toUpperCase(), smart });
 }

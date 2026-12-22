@@ -6,6 +6,7 @@ import MapView, { type MapData } from "@/components/MapView";
 import type { MapClientConfig } from "@/lib/map/config";
 import type { RiderView } from "@/lib/rides";
 import { RIDE_STATUS, dist, naira } from "@/lib/rides.labels";
+import { SosLivePublisher } from "@/components/sos/SosLivePublisher";
 
 /** The rider's live ride: searching (with the 30 s cascade), driver on the way, on the ride, arrived. Polls every 3 s. */
 export function RideLive({ initial, config }: { initial: RiderView; config: MapClientConfig }) {
@@ -13,6 +14,7 @@ export function RideLive({ initial, config }: { initial: RiderView; config: MapC
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<string | null>(null);
   const [stars, setStars] = useState(0); const [sos, setSos] = useState(false);
+  const [smart, setSmart] = useState<{ url: string; room?: string; token: string } | null>(null);
   const live = ["searching", "offered", "accepted", "arrived", "in_progress"].includes(r.status);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 500);
@@ -38,7 +40,12 @@ export function RideLive({ initial, config }: { initial: RiderView; config: MapC
   const raiseSos = async () => {
     setSos(false);
     const p = await new Promise<GeolocationPosition | null>((res) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(res, () => res(null), { timeout: 5000 }) : res(null));
-    if (await post("sos", p ? { lat: p.coords.latitude, lon: p.coords.longitude } : {})) setMsg("SOS sent. The control room has been alerted.");
+    setBusy(true); setMsg(null);
+    const res = await fetch(`/api/rides/${r.id}/sos`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(p ? { lat: p.coords.latitude, lon: p.coords.longitude } : {}) });
+    const j = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (res.ok) { setMsg("SOS sent. The control room has been alerted."); if (j.smart) setSmart(j.smart); }
+    else setMsg(j.error ?? "Try again.");
   };
   const d = r.driver;
   const data: MapData = {
@@ -81,6 +88,7 @@ export function RideLive({ initial, config }: { initial: RiderView; config: MapC
       </section>
 
       {msg && <p role="status" className="rounded-xl bg-mint/10 px-3 py-2 text-sm text-mint ring-1 ring-mint/25">{msg}</p>}
+      {smart && <SosLivePublisher token={smart} />}
 
       {["accepted", "arrived", "in_progress"].includes(r.status) && (
         <div className="grid grid-cols-2 gap-2">

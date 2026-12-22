@@ -273,8 +273,10 @@ export async function rideSos(riderId: string, id: string, pos?: { lat: number; 
   const [r] = await db.select().from(schema.rideRequests).where(and(eq(schema.rideRequests.id, id), eq(schema.rideRequests.riderUserId, riderId)));
   if (!r?.tripId || !r.vehicleId || !r.tenantId) return { error: "SOS works once a driver has accepted." };
   const { raiseIncident } = await import("@/lib/incidents");
-  await raiseIncident({ tripId: r.tripId, vehicleId: r.vehicleId, tenantId: r.tenantId, trigger: "passenger_panic", lat: pos?.lat ?? null, lon: pos?.lon ?? null, actorUserId: riderId, silent: true, severity: "high", data: { source: "cab_ride", rideId: id } });
-  return { ok: true as const };
+  const { incident } = await raiseIncident({ tripId: r.tripId, vehicleId: r.vehicleId, tenantId: r.tenantId, trigger: "passenger_panic", lat: pos?.lat ?? null, lon: pos?.lon ?? null, actorUserId: riderId, silent: true, severity: "high", data: { source: "cab_ride", rideId: id } });
+  const { publisherForIncident } = await import("@/lib/smartsos");
+  const smart = await publisherForIncident(incident.id, `ride-${riderId.slice(0, 8)}`);
+  return { ok: true as const, smart };
 }
 
 /* ---------------- Views ---------------- */

@@ -43,6 +43,10 @@ services:
       TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
       # Redis (optional): shared rate limits, live pub/sub for WebSockets, caching. Blank = in-process fallbacks.
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      # Smart SOS partner API (live SOS audio/video, location, clips). Blank base URL = off.
+      SSOS_BASE_URL: ${SSOS_BASE_URL:-}
+      SSOS_API_KEY: ${SSOS_API_KEY:-}
+      SSOS_WEBHOOK_SECRET: ${SSOS_WEBHOOK_SECRET:-}
       # Client decisions (see README "Client decisions"). Blank = built-in default; the super admin can change most in Admin -> Platform settings.
       CISTECH_MANIFEST_READ: ${CISTECH_MANIFEST_READ:-incident_only}
       PROXIMITY_ALERTS: ${PROXIMITY_ALERTS:-true}
