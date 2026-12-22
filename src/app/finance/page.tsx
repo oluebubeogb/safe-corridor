@@ -54,7 +54,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         <Panel title="Daily fares, last 30 days" className="lg:col-span-2" info={{ text: "Revenue shares recorded per day, split into the operator's part and the platform fee. Click a part to open the fares behind it.", doc: "finance" }}>
           {series.days.some((d) => d.gross > 0) ? (
             <StackedBars ariaLabel="Daily fares, last 30 days"
-              series={[{ key: "operator", label: "Operator net", color: CHART_COLORS.mint }, { key: "fee", label: "Platform fee", color: CHART_COLORS.violet }]}
+              series={[{ key: "operator", label: "Operator net", color: CHART_COLORS.mint }, { key: "fee", label: "Platform fee", color: CHART_COLORS.orange }]}
               rows={series.days.map((d) => ({
                 key: d.day, label: shortDay(d.day), values: { operator: d.operator, fee: d.fee },
                 links: { operator: drillHref("fares", { from: d.day, to: d.day }), fee: drillHref("fares", { from: d.day, to: d.day }) },

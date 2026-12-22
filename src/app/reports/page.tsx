@@ -51,7 +51,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const days = fillDays(trips.perDay, p.from, p.to);
   const payTotal = pay.reduce((a, r) => a + r.revenueKobo, 0);
   const PAY_COLORS: Record<string, string> = { cash: CHART_COLORS.amber, transfer: CHART_COLORS.sky, card: CHART_COLORS.mint, unspecified: CHART_COLORS.violet };
-  const TRIGGER_COLORS = [CHART_COLORS.violet, CHART_COLORS.pink, CHART_COLORS.sky, CHART_COLORS.amber, CHART_COLORS.cyan, CHART_COLORS.alert];
+  const TRIGGER_COLORS = [CHART_COLORS.violet, CHART_COLORS.pink, CHART_COLORS.sky, CHART_COLORS.orange, CHART_COLORS.cyan, CHART_COLORS.alert];
   const paxHref = (extra: Record<string, string> = {}) => `/passengers?${new URLSearchParams({ from: p.from, to: p.to, ...(operator ? { operator } : {}), ...extra }).toString()}`;
   const opName = operator ? operators.find((o) => o.id === operator)?.name : scope === null ? "All operators" : operators.map((o) => o.name).join(", ");
   return (
@@ -85,7 +85,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <Panel title="Trips per day">
           {trips.perDay.length === 0 ? <Empty>No trips in this period.</Empty> : (
             <StackedBars ariaLabel="Trips per day"
-              series={[{ key: "completed", label: "Trips", color: CHART_COLORS.mint }, { key: "cancelled", label: "Cancelled", color: CHART_COLORS.amber }]}
+              series={[{ key: "completed", label: "Trips", color: CHART_COLORS.mint }, { key: "cancelled", label: "Cancelled", color: CHART_COLORS.orange }]}
               rows={days.map((d) => ({
                 key: d.day, label: shortDay(d.day), values: { completed: Math.max(0, d.trips - d.cancelled), cancelled: d.cancelled },
                 links: { completed: drillHref("trips", { from: d.day, to: d.day, operator, status: "scheduled,boarding,departed,arrived" }), cancelled: drillHref("trips", { from: d.day, to: d.day, operator, status: "cancelled" }) },

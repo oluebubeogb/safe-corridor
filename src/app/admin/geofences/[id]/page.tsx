@@ -95,7 +95,7 @@ export default async function GeofencePage({ params, searchParams }: { params: P
       <Panel title="Events, last 30 days" info={{ text: "Entries, exits, stays and departures logged per day. Click a part of a bar to open those events.", doc: "geofences#history" }}>
         {hasEvents ? (
           <StackedBars ariaLabel="Zone events, last 30 days"
-            series={[{ key: "enter", label: "Enters", color: CHART_COLORS.mint }, { key: "exit", label: "Exits", color: CHART_COLORS.sky }, { key: "dwell", label: "Stayed", color: CHART_COLORS.violet }, { key: "depart", label: "Departed", color: CHART_COLORS.amber }]}
+            series={[{ key: "enter", label: "Enters", color: CHART_COLORS.mint }, { key: "exit", label: "Exits", color: CHART_COLORS.sky }, { key: "dwell", label: "Stayed", color: CHART_COLORS.violet }, { key: "depart", label: "Departed", color: CHART_COLORS.orange }]}
             rows={eventRows} />
         ) : <Empty>No events in the last 30 days.</Empty>}
       </Panel>

@@ -1,16 +1,17 @@
 import Link from "next/link";
 import { formatCompact } from "@/lib/money";
 
-/** Colourful palette that works on the dark and light themes. */
+/** Vivid chart palette. The tokens swap between the dark and light themes (see globals.css). */
 export const CHART_COLORS = {
-  mint: "var(--color-mint)",
-  sky: "var(--color-sky)",
-  violet: "var(--color-violet)",
-  amber: "var(--color-amber)",
-  alert: "var(--color-alert)",
-  cyan: "#22D3EE",
-  pink: "#F472B6",
-  indigo: "#818CF8",
+  mint: "var(--chart-green)",
+  sky: "var(--chart-sky)",
+  violet: "var(--chart-violet)",
+  amber: "var(--chart-amber)",
+  alert: "var(--chart-red)",
+  cyan: "var(--chart-cyan)",
+  pink: "var(--chart-pink)",
+  indigo: "var(--chart-indigo)",
+  orange: "var(--chart-orange)",
 } as const;
 
 export type StackSeries = { key: string; label: string; color: string };
@@ -83,8 +84,8 @@ export function StackedBars({ rows, series, height = 170, format = formatCompact
                         if (!v) return null;
                         const top = series.slice(si + 1).every((x) => !(r.values[x.key] ?? 0));
                         const href = r.links?.[s.key] ?? (r.links ? undefined : r.href);
-                        const style = { height: `${(v / max) * 100}%`, background: `linear-gradient(180deg, ${s.color}, color-mix(in oklab, ${s.color} 58%, transparent))` };
-                        const cls = `block w-full shrink-0 transition-[filter] duration-200 hover:brightness-125 ${top ? "rounded-t-[5px]" : ""}`;
+                        const style = { height: `${(v / max) * 100}%`, background: `linear-gradient(180deg, color-mix(in oklab, ${s.color} 78%, white) 0%, ${s.color} 42%, color-mix(in oklab, ${s.color} 86%, black) 100%)` };
+                        const cls = `block w-full shrink-0 transition-[filter,box-shadow] duration-200 hover:brightness-110 ${top ? "rounded-t-[5px]" : ""}`;
                         const label = `${r.label}: ${format(v)} ${s.label}`;
                         return href
                           ? <Link key={s.key} href={href} title={label} aria-label={label} className={cls} style={style} />
@@ -134,7 +135,8 @@ export function AreaTrend({ id, points, color = CHART_COLORS.mint, height = 180,
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full overflow-visible" style={{ maxHeight: height + 40 }}>
         <defs>
           <linearGradient id={`chart-grad-${id}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={color} stopOpacity="0.42" />
+            <stop offset="0%" stopColor={color} stopOpacity="0.55" />
+            <stop offset="55%" stopColor={color} stopOpacity="0.2" />
             <stop offset="100%" stopColor={color} stopOpacity="0.02" />
           </linearGradient>
         </defs>
@@ -147,7 +149,7 @@ export function AreaTrend({ id, points, color = CHART_COLORS.mint, height = 180,
         {n > 0 && (
           <>
             <path d={area} fill={`url(#chart-grad-${id})`} />
-            <path d={line} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ filter: `drop-shadow(0 2px 6px color-mix(in oklab, ${color} 40%, transparent))` }} />
+            <path d={line} fill="none" stroke={color} strokeWidth="2.75" strokeLinecap="round" strokeLinejoin="round" style={{ filter: `drop-shadow(0 2px 7px color-mix(in oklab, ${color} 55%, transparent))` }} />
             {points.map((p, i) => (
               <g key={p.key}>
                 {p.href && (
@@ -156,7 +158,7 @@ export function AreaTrend({ id, points, color = CHART_COLORS.mint, height = 180,
                     <circle cx={x(i)} cy={y(p.value)} r="12" fill="transparent" />
                   </a>
                 )}
-                <circle cx={x(i)} cy={y(p.value)} r="3.2" fill={color} stroke="var(--color-panel)" strokeWidth="1.5" className="pointer-events-none" />
+                <circle cx={x(i)} cy={y(p.value)} r="3.6" fill={color} stroke="var(--color-panel)" strokeWidth="1.6" className="pointer-events-none" />
                 {(i % step === 0 || i === n - 1) && (
                   <text x={x(i)} y={H - 6} textAnchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"} fontSize="10" fill="currentColor" fillOpacity="0.45">{p.label}</text>
                 )}
@@ -181,14 +183,14 @@ export function Donut({ slices, centerLabel, centerValue, exact, format = format
     <div data-testid="chart-donut" className="flex flex-col items-center gap-4 sm:flex-row">
       <div className="relative h-36 w-36 shrink-0" role="img" aria-label={ariaLabel}>
         <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
-          <circle cx="60" cy="60" r={R} fill="none" stroke="currentColor" strokeOpacity="0.07" strokeWidth="14" />
+          <circle cx="60" cy="60" r={R} fill="none" stroke="currentColor" strokeOpacity="0.08" strokeWidth="15" />
           {total > 0 && live.map((s) => {
             const frac = s.value / total;
             const len = Math.max(0, frac * C - 2.5);
             const el = (
-              <circle key={s.key} cx="60" cy="60" r={R} fill="none" stroke={s.color} strokeWidth="14"
-                strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-offset}
-                style={{ filter: `drop-shadow(0 0 6px color-mix(in oklab, ${s.color} 45%, transparent))` }} />
+              <circle key={s.key} cx="60" cy="60" r={R} fill="none" stroke={s.color} strokeWidth="15"
+                strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-offset} strokeLinecap="butt"
+                style={{ filter: `drop-shadow(0 0 7px color-mix(in oklab, ${s.color} 60%, transparent))` }} />
             );
             offset += frac * C;
             return s.href
@@ -240,8 +242,8 @@ export function BarList({ items, format = formatCompact, ariaLabel }: { items: B
               <span className="shrink-0 font-semibold tabular">{format(it.value)}</span>
             </div>
             <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-fg/[.06]">
-              <div className="h-full rounded-full transition-[filter] duration-200 group-hover:brightness-125"
-                style={{ width: `${pct}%`, background: `linear-gradient(90deg, color-mix(in oklab, ${it.color} 65%, transparent), ${it.color})`, boxShadow: `0 0 10px -2px ${it.color}` }} />
+              <div className="h-full rounded-full transition-[filter] duration-200 group-hover:brightness-110"
+                style={{ width: `${pct}%`, background: `linear-gradient(90deg, color-mix(in oklab, ${it.color} 55%, white), ${it.color})`, boxShadow: `0 0 12px -2px color-mix(in oklab, ${it.color} 70%, transparent)` }} />
             </div>
           </>
         );

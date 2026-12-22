@@ -54,7 +54,7 @@ export default async function DashboardPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel icon="Activity" title="Trips, last 14 days" info={{ text: "Trips per day, split into normal trips and cancelled trips. Click a bar to open the trips behind it.", doc: "reports" }}>
           <StackedBars ariaLabel="Trips, last 14 days"
-            series={[{ key: "completed", label: "Trips", color: CHART_COLORS.mint }, { key: "cancelled", label: "Cancelled", color: CHART_COLORS.amber }]}
+            series={[{ key: "completed", label: "Trips", color: CHART_COLORS.mint }, { key: "cancelled", label: "Cancelled", color: CHART_COLORS.orange }]}
             rows={days14.map((d) => ({
               key: d.day, label: shortDay(d.day), values: { completed: Math.max(0, d.trips - d.cancelled), cancelled: d.cancelled },
               links: { completed: drillHref("trips", { from: d.day, to: d.day, status: "scheduled,boarding,departed,arrived" }), cancelled: drillHref("trips", { from: d.day, to: d.day, status: "cancelled" }) },
@@ -63,7 +63,7 @@ export default async function DashboardPage() {
           <p className="mt-2 text-[11px] text-snow/40 tabular">{trips14.trips} trip{trips14.trips === 1 ? "" : "s"} · {trips14.passengers} passenger{trips14.passengers === 1 ? "" : "s"} boarded · {formatNaira(trips14.revenueKobo)}</p>
         </Panel>
         <Panel icon="Siren" title="Alerts, last 14 days" info={{ text: "Alarms raised per day. Click a point to open the alerts behind it.", doc: "reports" }}>
-          <AreaTrend id="dash-alerts" color={CHART_COLORS.violet} ariaLabel="Alerts, last 14 days"
+          <AreaTrend id="dash-alerts" color={CHART_COLORS.orange} ariaLabel="Alerts, last 14 days"
             points={alarmDays14.map((d) => ({
               key: d.day, label: shortDay(d.day), value: d.alarms, href: drillHref("incidents", { from: d.day, to: d.day }),
               tip: `${d.day}: ${d.alarms} alert${d.alarms === 1 ? "" : "s"} · ${d.falseAlarms} false`,

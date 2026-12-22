@@ -40,6 +40,16 @@
   --sc-field: #0E1930;
   --sc-label: #8A97AD;
   --sc-on-mint: #06281A;
+  /* Chart palette: vivid on the dark panels. */
+  --chart-green: #3EE08A;
+  --chart-orange: #FF7A45;
+  --chart-amber: #FFC53D;
+  --chart-sky: #3BA9FF;
+  --chart-cyan: #22D3EE;
+  --chart-violet: #A58BFF;
+  --chart-pink: #FF5FA8;
+  --chart-red: #FF5C5C;
+  --chart-indigo: #7C8CFF;
 }
 html[data-theme="light"] {
   color-scheme: light;
@@ -64,6 +74,16 @@ html[data-theme="light"] {
   --sc-field: #FFFFFF;
   --sc-label: #5B6880;
   --sc-on-mint: #FFFFFF;
+  /* Chart palette: deeper vivid tones that stay clean on white cards. */
+  --chart-green: #10B981;
+  --chart-orange: #FF5A2E;
+  --chart-amber: #E58E00;
+  --chart-sky: #0B8CE8;
+  --chart-cyan: #06A9C9;
+  --chart-violet: #7357E8;
+  --chart-pink: #E8458F;
+  --chart-red: #EF4444;
+  --chart-indigo: #5B6CFF;
 }
 html.sc-theme-anim, html.sc-theme-anim * { transition: background-color .25s ease, color .25s ease, border-color .25s ease !important; }
 @media (prefers-reduced-motion: reduce) { html.sc-theme-anim, html.sc-theme-anim * { transition: none !important; } }
