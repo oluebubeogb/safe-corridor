@@ -298,7 +298,14 @@ export async function incidentSessionView(incidentId: string): Promise<{ row: ty
   if (!row || !row.sessionId) return { row, feed: null };
   if (!smartsosEnabled()) return { row, feed: null };
   const r = await ssosFetch<SmartSosFeedView>(`${SMART_SOS_PARTNER_PATH}/feed/sessions/${encodeURIComponent(row.sessionId)}`);
-  return { row, feed: r.ok ? r.data : null };
+  if (!r.ok) return { row, feed: null };
+  // The feed lists each clip as a full media URL (`.../feed/sessions/<id>/media/<kind>/<file>`). Keep only the file
+  // name; the media proxy route fetches the clip with the API key.
+  const names = (list?: string[]) => (list ?? []).map((u) => {
+    const clean = String(u).split(/[?#]/)[0]!.replace(/\/+$/, "");
+    return clean.slice(clean.lastIndexOf("/") + 1);
+  }).filter((f) => /^[A-Za-z0-9._-]{1,160}$/.test(f));
+  return { row, feed: { ...r.data, audio: names(r.data.audio), video: names(r.data.video) } };
 }
 
 /** Streams one saved clip (audio or video) from Smart SOS. Returns null when unavailable. */
