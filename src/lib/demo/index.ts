@@ -433,6 +433,8 @@ export async function advanceDemo(now = new Date(), opts: { watched?: boolean } 
     const vIds = db.select({ id: schema.vehicles.id }).from(schema.vehicles).where(inArray(schema.vehicles.tenantId, ids));
     await db.delete(schema.positions).where(and(inArray(schema.positions.vehicleId, vIds), lt(schema.positions.at, new Date(nowMs - Math.max(keepMs, ((await PUBLIC_DELAY()) + 60) * 60_000)))));
     const oldTrips = db.select({ id: schema.trips.id }).from(schema.trips).where(and(inArray(schema.trips.tenantId, ids), eq(schema.trips.status, "arrived"), lt(schema.trips.arrivedAt, new Date(nowMs - Math.max(3 * 3_600_000, keepMs)))));
+    // Incidents keep their history when the simulated trip is removed.
+    await db.update(schema.incidents).set({ tripId: null }).where(inArray(schema.incidents.tripId, oldTrips));
     await db.delete(schema.trips).where(inArray(schema.trips.id, oldTrips));
   }
   // New return legs and scheduled departures that just started boarding arrive with no passengers; fill them now.

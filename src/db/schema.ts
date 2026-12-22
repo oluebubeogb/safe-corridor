@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, pgTable, uuid, text, timestamp, boolean, integer, doublePrecision, jsonb, bigserial, pgEnum, uniqueIndex, index, primaryKey, customType } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, pgTable, uuid, text, timestamp, boolean, integer, bigint, doublePrecision, jsonb, bigserial, pgEnum, uniqueIndex, index, primaryKey, customType } from "drizzle-orm/pg-core";
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
 
@@ -375,7 +375,7 @@ export const incidents = pgTable("incidents", {
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id),
   /** FRSC critical corridor key (frsc-01…frsc-11) when the alarm is on one; routed to FRSC straight away. */
   frscCorridor: text("frsc_corridor"),
-  tripId: uuid("trip_id").references(() => trips.id),
+  tripId: uuid("trip_id").references(() => trips.id, { onDelete: "set null" }),
   vehicleId: uuid("vehicle_id").notNull().references(() => vehicles.id),
   trigger: triggerEnum("trigger").notNull(),
   reportedBy: text("reported_by"),
@@ -761,11 +761,12 @@ export const settlements = pgTable("settlements", {
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   serviceDate: text("service_date").notNull(),
   fares: integer("fares").notNull(),
-  onlineGrossKobo: integer("online_gross_kobo").notNull(),
-  cashGrossKobo: integer("cash_gross_kobo").notNull(),
-  feeKobo: integer("fee_kobo").notNull(),
+  // Money in kobo uses bigint: a busy day can pass the 32-bit integer limit (about ₦21.4M in kobo).
+  onlineGrossKobo: bigint("online_gross_kobo", { mode: "number" }).notNull(),
+  cashGrossKobo: bigint("cash_gross_kobo", { mode: "number" }).notNull(),
+  feeKobo: bigint("fee_kobo", { mode: "number" }).notNull(),
   /** online gross − all fees. Negative means the operator owes the platform (cash fees exceed online takings). */
-  netPayoutKobo: integer("net_payout_kobo").notNull(),
+  netPayoutKobo: bigint("net_payout_kobo", { mode: "number" }).notNull(),
   /** pending | paid | carried */
   status: text("status").notNull().default("pending"),
   payoutRef: text("payout_ref"),
