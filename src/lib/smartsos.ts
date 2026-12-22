@@ -207,6 +207,37 @@ export async function viewerForIncident(incidentId: string, operatorId: string):
   return r.ok ? { ok: true, token: r.data } : { ok: false, error: r.error };
 }
 
+/**
+ * Uploads one self-contained clip (about 60 s audio or video chunk) to the Smart SOS session of an incident.
+ * LiveKit alone does not save clips: the partner must upload them. Smart SOS accepts clips for 15 min after the session
+ * ends, so ended sessions are still tried. Never throws.
+ */
+export async function uploadClipForIncident(
+  incidentId: string, kind: "audio" | "video", buf: ArrayBuffer, contentType: string, cam?: string | null,
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  if (!smartsosEnabled()) return { ok: false, status: 0, error: "Smart SOS is not configured." };
+  try {
+    const row = await sessionRowForIncident(incidentId);
+    if (!row || !row.sessionId) return { ok: false, status: 404, error: "No Smart SOS session for this incident." };
+    const { base, key } = smartsosConfig();
+    const q = kind === "video" && cam ? `?cam=${encodeURIComponent(cam.slice(0, 32))}` : "";
+    const r = await fetch(`${base}${SMART_SOS_PARTNER_PATH}/sessions/${encodeURIComponent(row.sessionId)}/${kind}${q}`, {
+      method: "POST",
+      headers: { "x-api-key": key, "content-type": contentType, accept: "application/json" },
+      body: buf, signal: AbortSignal.timeout(25_000), cache: "no-store",
+    });
+    const text = await r.text();
+    let data: unknown = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+    if (r.ok) return { ok: true };
+    const err = data && typeof data === "object" && "error" in data ? String((data as { error: unknown }).error) : `HTTP ${r.status}`;
+    return { ok: false, status: r.status, error: err.slice(0, 200) };
+  } catch (e) {
+    const err = e as Error;
+    return { ok: false, status: 0, error: err.name === "TimeoutError" || err.name === "AbortError" ? "Smart SOS timed out" : err.message };
+  }
+}
+
 /** Sends one location point to the active session of an incident. Never throws. */
 export async function pushLocationForIncident(incidentId: string, lat: number, lon: number, acc?: number | null, minGapMs = 0): Promise<boolean> {
   if (!smartsosEnabled() || !validPoint(lat, lon)) return false;

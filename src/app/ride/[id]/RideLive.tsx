@@ -88,7 +88,7 @@ export function RideLive({ initial, config }: { initial: RiderView; config: MapC
       </section>
 
       {msg && <p role="status" className="rounded-xl bg-mint/10 px-3 py-2 text-sm text-mint ring-1 ring-mint/25">{msg}</p>}
-      {smart && <SosLivePublisher token={smart} />}
+      {smart && <SosLivePublisher token={smart} upload={{ endpoint: `/api/rides/${r.id}/sos/media`, body: {} }} />}
 
       {["accepted", "arrived", "in_progress"].includes(r.status) && (
         <div className="grid grid-cols-2 gap-2">

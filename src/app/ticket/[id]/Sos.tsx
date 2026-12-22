@@ -33,7 +33,7 @@ export function Sos({ pid, t, live }: { pid: string; t: string; live: boolean })
       </button>
       <p className="mt-3 text-xs text-snow/60">{holding ? "Keep holding…" : state === "sending" ? "Sending…" : "Hold for 3 seconds to send a silent alert"}</p>
       {msg && <p className={`mt-2 text-sm font-medium ${state === "sent" ? "text-mint" : "text-alert"}`} role="status">{msg}</p>}
-      {smart && <SosLivePublisher token={smart} location={{ endpoint: "/api/ticket/sos/location", body: { pid, t } }} />}
+      {smart && <SosLivePublisher token={smart} location={{ endpoint: "/api/ticket/sos/location", body: { pid, t } }} upload={{ endpoint: "/api/ticket/sos/media", body: { pid, t } }} />}
     </div>
   );
 }
