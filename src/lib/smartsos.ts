@@ -129,7 +129,7 @@ async function sessionRowForIncident(incidentId: string) {
  * Starts a Smart SOS session for an SOS incident, or returns the active one. Safe to call more than once.
  * Never throws.
  */
-export async function openForIncident(incidentId: string, source?: string | null) {
+export async function openForIncident(incidentId: string, source?: string | null, opts: { forceNew?: boolean } = {}) {
   if (!smartsosEnabled()) return null;
   try {
     const [row] = await db.select({ i: schema.incidents, tripCode: schema.trips.code, operator: schema.tenants.name })
@@ -139,7 +139,8 @@ export async function openForIncident(incidentId: string, source?: string | null
     if (!row || !isSosTrigger(row.i.trigger)) return null;
     if (row.i.status === "false_alarm" || row.i.status === "closed") return null;
     const existing = await sessionRowForIncident(incidentId);
-    if (existing && existing.status === "active") return existing;
+    // A row left "active" after a missed session.ended webhook must not block a new SOS; forceNew opens a fresh session.
+    if (!opts.forceNew && existing && existing.status === "active") return existing;
     const deviceId = `sc-${incidentId.slice(0, 8)}`;
     const body = buildStartBody({
       incidentId, deviceId, trigger: row.i.trigger, severity: row.i.severity, lat: row.i.lat, lon: row.i.lon,
@@ -147,7 +148,7 @@ export async function openForIncident(incidentId: string, source?: string | null
       appUrl: process.env.APP_URL,
     });
     const r = await ssosFetch<SmartSosSessionView>(`${SMART_SOS_PARTNER_PATH}/sessions`, {
-      body: { ...body, ...(existing ? { force_new: true } : {}) }, timeoutMs: 5000,
+      body: { ...body, ...(existing || opts.forceNew ? { force_new: true } : {}) }, timeoutMs: 5000,
     });
     const now = new Date();
     if (!r.ok) {
@@ -186,10 +187,21 @@ export async function publisherForIncident(incidentId: string, deviceId: string)
   try {
     const row = await openForIncident(incidentId);
     if (!row || row.status !== "active" || !row.sessionId) return null;
-    const r = await ssosFetch<LivekitToken>(`${SMART_SOS_PARTNER_PATH}/sessions/${encodeURIComponent(row.sessionId)}/livekit/publisher`, {
-      body: { device_id: deviceId.slice(0, 64) },
-    });
-    return r.ok ? r.data : null;
+    const mint = (sessionId: string) => ssosFetch<LivekitToken>(
+      `${SMART_SOS_PARTNER_PATH}/sessions/${encodeURIComponent(sessionId)}/livekit/publisher`,
+      { body: { device_id: deviceId.slice(0, 64) } },
+    );
+    const r = await mint(row.sessionId);
+    if (r.ok) return r.data;
+    // Smart SOS ended or lost this session (for example an admin ended it and the webhook did not arrive).
+    // The local row can still say "active", so open a fresh session now instead of leaving this SOS without live audio/video.
+    if (r.status === 404 || r.status === 409) {
+      const fresh = await openForIncident(incidentId, null, { forceNew: true });
+      if (!fresh || fresh.status !== "active" || !fresh.sessionId) return null;
+      const again = await mint(fresh.sessionId);
+      return again.ok ? again.data : null;
+    }
+    return null;
   } catch (e) {
     console.error("[smart sos] publisher token failed", incidentId, (e as Error).message);
     return null;
