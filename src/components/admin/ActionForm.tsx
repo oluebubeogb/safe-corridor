@@ -1,7 +1,7 @@
 "use client";
 import { useActionState, useEffect, useRef, type ReactNode } from "react";
 
-export type SmartSosToken = { url: string; room: string; token: string };
+export type SmartSosToken = { url: string; room: string; token: string; expiresAt?: number; ttlSeconds?: number };
 export type ActionResult = { error?: string; ok?: string; secret?: string; secretLabel?: string; at?: number; smart?: SmartSosToken | null };
 type Action = (prev: ActionResult, fd: FormData) => Promise<ActionResult>;
 

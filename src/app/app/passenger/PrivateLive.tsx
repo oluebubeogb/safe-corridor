@@ -109,7 +109,7 @@ export function PrivateLive({ tripId, code, dueCheckin, shared, hasNok }: { trip
           <button className="btn btn-soft" onClick={() => setSosArm(false)}>Cancel</button>
         </div>}>The 24/7 control room gets your location.</Banner>
       )}
-      {smart && <SosLivePublisher token={smart} upload={{ endpoint: "/api/private/sos/media", body: { tripId } }} />}
+      {smart && <SosLivePublisher token={smart} upload={{ endpoint: "/api/private/sos/media", body: { tripId } }} renew={{ endpoint: "/api/private/sos/token", body: { tripId } }} />}
       <button className="btn btn-ghost w-full" disabled={pending} onClick={() => { if (window.confirm(`End trip ${code}? Tracking stops.`)) run(async () => { await flush(); localStorage.removeItem(KEY(tripId)); return endMyTrip(tripId); }); }}><Flag className="h-4 w-4" aria-hidden />I have arrived · end trip</button>
       <Result s={res} />
     </div>

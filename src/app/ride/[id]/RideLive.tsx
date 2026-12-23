@@ -14,7 +14,7 @@ export function RideLive({ initial, config }: { initial: RiderView; config: MapC
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<string | null>(null);
   const [stars, setStars] = useState(0); const [sos, setSos] = useState(false);
-  const [smart, setSmart] = useState<{ url: string; room?: string; token: string } | null>(null);
+  const [smart, setSmart] = useState<{ url: string; room?: string; token: string; expiresAt?: number; ttlSeconds?: number } | null>(null);
   const live = ["searching", "offered", "accepted", "arrived", "in_progress"].includes(r.status);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 500);
@@ -88,7 +88,7 @@ export function RideLive({ initial, config }: { initial: RiderView; config: MapC
       </section>
 
       {msg && <p role="status" className="rounded-xl bg-mint/10 px-3 py-2 text-sm text-mint ring-1 ring-mint/25">{msg}</p>}
-      {smart && <SosLivePublisher token={smart} upload={{ endpoint: `/api/rides/${r.id}/sos/media`, body: {} }} />}
+      {smart && <SosLivePublisher token={smart} upload={{ endpoint: `/api/rides/${r.id}/sos/media`, body: {} }} renew={{ endpoint: `/api/rides/${r.id}/sos/token`, body: {} }} />}
 
       {["accepted", "arrived", "in_progress"].includes(r.status) && (
         <div className="grid grid-cols-2 gap-2">

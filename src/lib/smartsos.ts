@@ -214,16 +214,24 @@ export async function viewerForIncident(incidentId: string, operatorId: string):
  */
 export async function uploadClipForIncident(
   incidentId: string, kind: "audio" | "video", buf: ArrayBuffer, contentType: string, cam?: string | null,
+  opts: { seq?: number | null; idempotencyKey?: string | null } = {},
 ): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
   if (!smartsosEnabled()) return { ok: false, status: 0, error: "Smart SOS is not configured." };
   try {
     const row = await sessionRowForIncident(incidentId);
     if (!row || !row.sessionId) return { ok: false, status: 404, error: "No Smart SOS session for this incident." };
     const { base, key } = smartsosConfig();
-    const q = kind === "video" && cam ? `?cam=${encodeURIComponent(cam.slice(0, 32))}` : "";
+    // `seq` keeps clips in capture order; `Idempotency-Key` makes a retry of the same clip a no-op instead of a duplicate.
+    const qs = new URLSearchParams();
+    if (typeof opts.seq === "number" && Number.isInteger(opts.seq) && opts.seq >= 0) qs.set("seq", String(opts.seq));
+    if (kind === "video" && cam) qs.set("cam", cam.slice(0, 32));
+    const q = qs.size ? `?${qs.toString()}` : "";
+    const headers: Record<string, string> = { "x-api-key": key, "content-type": contentType, accept: "application/json" };
+    const idem = (opts.idempotencyKey ?? "").trim().slice(0, 120);
+    if (idem) headers["Idempotency-Key"] = idem;
     const r = await fetch(`${base}${SMART_SOS_PARTNER_PATH}/sessions/${encodeURIComponent(row.sessionId)}/${kind}${q}`, {
       method: "POST",
-      headers: { "x-api-key": key, "content-type": contentType, accept: "application/json" },
+      headers,
       body: buf, signal: AbortSignal.timeout(25_000), cache: "no-store",
     });
     const text = await r.text();
