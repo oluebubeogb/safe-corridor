@@ -25,7 +25,6 @@ export function SosLivePublisher({ token, location, upload, renew }: {
   const [video, setVideo] = useState(false);
   const [current, setCurrent] = useState<Token | null>(token ?? null);
   const roomRef = useRef<{ disconnect: () => void } | null>(null);
-  const recordersRef = useRef<ClipRecorder[]>([]);
   // Clip numbers per kind. They live on the component so they keep counting across a reconnect.
   const seqRef = useRef<{ audio: number; video: number }>({ audio: 0, video: 0 });
   const locRef = useRef(location);
@@ -57,9 +56,17 @@ export function SosLivePublisher({ token, location, upload, renew }: {
     const tok = current;
     let cancelled = false;
     let renewTimer: ReturnType<typeof setTimeout> | null = null;
+    // Recorders and media tracks belong to this effect only, so a late disconnect event from an old room can never
+    // stop the recorders of the new room, and the microphone and camera are released on every reconnect.
+    const recorders: ClipRecorder[] = [];
+    const myTracks: MediaStreamTrack[] = [];
     const stopRecorders = () => {
-      for (const r of recordersRef.current) { try { r.stop(); } catch { /* already stopped */ } }
-      recordersRef.current = [];
+      for (const r of recorders) { try { r.stop(); } catch { /* already stopped */ } }
+      recorders.length = 0;
+    };
+    const stopTracks = () => {
+      for (const t of myTracks) { try { t.stop(); } catch { /* already ended */ } }
+      myTracks.length = 0;
     };
     const postClip = async (kind: "audio" | "video", blob: Blob, seq: number) => {
       const up = uploadRef.current;
@@ -89,7 +96,9 @@ export function SosLivePublisher({ token, location, upload, renew }: {
     const renewRoom = async () => {
       if (cancelled) return;
       const fresh = await fetchNewToken();
-      if (cancelled || fresh === "ended") return;
+      if (cancelled) return;
+      // The renew endpoint never starts a new SOS session: when Smart SOS ended the session, stop here.
+      if (fresh === "ended") { setCurrent(null); return; }
       if (fresh) { setCurrent(fresh); return; }
       // No answer or a server error: try again shortly while the page is still on.
       renewTimer = setTimeout(() => { void renewRoom(); }, 15_000);
@@ -97,7 +106,10 @@ export function SosLivePublisher({ token, location, upload, renew }: {
     (async () => {
       try {
         setState("connecting");
+        setAudio(false);
+        setVideo(false);
         const LK = await import("livekit-client");
+        if (cancelled) return;
         const room = new LK.Room({ adaptiveStream: true, dynacast: true });
         roomRef.current = room;
         room.on(LK.RoomEvent.Disconnected, () => {
@@ -107,29 +119,39 @@ export function SosLivePublisher({ token, location, upload, renew }: {
           // Unexpected drop (network or expired token): ask for a fresh publisher token and reconnect.
           void (async () => {
             const fresh = await fetchNewToken();
-            if (cancelled || fresh === "ended" || !fresh) return;
+            if (cancelled || !fresh) return;
+            if (fresh === "ended") { setCurrent(null); return; }
             setCurrent(fresh);
           })();
         });
-        await room.connect(tok.url, tok.token);
-        if (cancelled) { room.disconnect(); return; }
+        let connected = false;
+        for (let attempt = 0; attempt < 3 && !cancelled && !connected; attempt++) {
+          try { await room.connect(tok.url, tok.token); connected = true; }
+          catch { if (attempt < 2) await new Promise((res) => setTimeout(res, 4000)); }
+        }
+        if (cancelled) { room.disconnect(); stopTracks(); return; }
+        if (!connected) { setState("error"); return; }
         let micTrack: MediaStreamTrack | null = null;
         let camTrack: MediaStreamTrack | null = null;
         try {
           const mic = await LK.createLocalAudioTrack({ echoCancellation: true, noiseSuppression: true });
+          myTracks.push(mic.mediaStreamTrack);
           await room.localParticipant.publishTrack(mic);
           micTrack = mic.mediaStreamTrack;
           setAudio(true);
-        } catch { /* microphone refused */ }
+        } catch (e) { console.warn("[sos] microphone start failed", (e as Error)?.name ?? "error"); }
+        if (cancelled) { stopTracks(); return; }
         try {
           const cam = await LK.createLocalVideoTrack({ facingMode: "environment" });
+          myTracks.push(cam.mediaStreamTrack);
           await room.localParticipant.publishTrack(cam);
           camTrack = cam.mediaStreamTrack;
           setVideo(true);
-        } catch { /* camera refused or not present */ }
-        if (!cancelled && uploadRef.current) {
-          if (micTrack) recordersRef.current.push(startClipRecorder({ kind: "audio", tracks: () => [micTrack], onClip: (b) => void postClip("audio", b, seqRef.current.audio++) }));
-          if (camTrack) recordersRef.current.push(startClipRecorder({ kind: "video", tracks: () => [camTrack, micTrack], onClip: (b) => void postClip("video", b, seqRef.current.video++) }));
+        } catch (e) { console.warn("[sos] camera start failed", (e as Error)?.name ?? "error"); }
+        if (cancelled) { stopTracks(); return; }
+        if (uploadRef.current) {
+          if (micTrack) recorders.push(startClipRecorder({ kind: "audio", tracks: () => [micTrack], onClip: (b) => void postClip("audio", b, seqRef.current.audio++) }));
+          if (camTrack) recorders.push(startClipRecorder({ kind: "video", tracks: () => [camTrack, micTrack], onClip: (b) => void postClip("video", b, seqRef.current.video++) }));
         }
         // Renew before the token expires. Smart SOS tokens last 15 min by default.
         if (renewRef.current?.endpoint) {
@@ -139,7 +161,8 @@ export function SosLivePublisher({ token, location, upload, renew }: {
           renewTimer = setTimeout(() => { void renewRoom(); }, Math.max(5_000, ttlMs - 90_000));
         }
         if (!cancelled) setState("live");
-      } catch {
+      } catch (e) {
+        console.warn("[sos] live link start failed", (e as Error)?.name ?? "error");
         if (!cancelled) setState("error");
       }
     })();
@@ -147,6 +170,7 @@ export function SosLivePublisher({ token, location, upload, renew }: {
       cancelled = true;
       if (renewTimer) clearTimeout(renewTimer);
       stopRecorders();
+      stopTracks();
       try { roomRef.current?.disconnect(); } catch { /* already closed */ }
       roomRef.current = null;
     };

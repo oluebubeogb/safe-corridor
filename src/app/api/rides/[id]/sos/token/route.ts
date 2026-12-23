@@ -20,7 +20,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!(await allowShared(`rsostoken:${a.v.user.id}`, 30, 10 * 60_000))) return json({ ok: false, error: "Too many requests" }, 429);
   const incidentId = await activeIncidentIdForTrip(r.tripId);
   if (!incidentId) return json({ error: "No open SOS" }, 404);
-  const smart = await publisherForIncident(incidentId, `ride-${a.v.user.id.slice(0, 8)}`);
+  const smart = await publisherForIncident(incidentId, `ride-${a.v.user.id.slice(0, 8)}`, { reopen: false });
   if (!smart) return json({ error: "Live stream is not available." }, 409);
   return json({ ok: true, livekit: smart });
 }

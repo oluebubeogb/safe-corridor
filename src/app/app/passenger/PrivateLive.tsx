@@ -105,7 +105,7 @@ export function PrivateLive({ tripId, code, dueCheckin, shared, hasNok }: { trip
         <button className="btn btn-alert btn-lg w-full !rounded-2xl py-4 text-lg font-bold tracking-wide" onClick={() => setSosArm(true)} data-testid="private-sos"><Siren className="h-5 w-5" aria-hidden />SOS</button>
       ) : (
         <Banner tone="alert" icon="Siren" title="Send an SOS?" action={<div className="grid w-full grid-cols-2 gap-2">
-          <button className="btn btn-alert font-bold" disabled={pending} onClick={() => { setSosArm(false); start(async () => { await flush(); const r = await sosMyTrip(tripId, at()); setRes(r); if (r.smart) setSmart(r.smart); }); }} data-testid="private-sos-confirm">Send SOS</button>
+          <button className="btn btn-alert font-bold" disabled={pending} onClick={() => { setSosArm(false); start(async () => { await flush(); const r = await sosMyTrip(tripId, at()); setRes(r); setSmart(r.smart ?? null); }); }} data-testid="private-sos-confirm">Send SOS</button>
           <button className="btn btn-soft" onClick={() => setSosArm(false)}>Cancel</button>
         </div>}>The 24/7 control room gets your location.</Banner>
       )}

@@ -181,19 +181,35 @@ export async function openForIncident(incidentId: string, source?: string | null
   }
 }
 
-/** Publisher token for the phone that raised the SOS (creates the session if it is not open yet). */
-export async function publisherForIncident(incidentId: string, deviceId: string): Promise<LivekitToken | null> {
+/**
+ * Publisher token for the phone that raised the SOS (creates the session if it is not open yet).
+ * `reopen: false` is for token renewal only: when Smart SOS ended the session (for example an admin stopped it),
+ * the phone must stop live audio/video and must not start a new SOS session by itself.
+ */
+export async function publisherForIncident(incidentId: string, deviceId: string, opts: { reopen?: boolean } = {}): Promise<LivekitToken | null> {
   if (!smartsosEnabled()) return null;
   try {
-    const row = await openForIncident(incidentId);
-    if (!row || row.status !== "active" || !row.sessionId) return null;
     const mint = (sessionId: string) => ssosFetch<LivekitToken>(
       `${SMART_SOS_PARTNER_PATH}/sessions/${encodeURIComponent(sessionId)}/livekit/publisher`,
       { body: { device_id: deviceId.slice(0, 64) } },
     );
+    const markEnded = async (rowId: string) => {
+      const now = new Date();
+      await db.update(schema.smartSosSessions).set({ status: "ended", endedAt: now, endedBy: "smart-sos", updatedAt: now }).where(eq(schema.smartSosSessions.id, rowId));
+    };
+    if (opts.reopen === false) {
+      const existing = await sessionRowForIncident(incidentId);
+      if (!existing || existing.status !== "active" || !existing.sessionId) return null;
+      const r0 = await mint(existing.sessionId);
+      if (r0.ok) return r0.data;
+      if (r0.status === 404 || r0.status === 409) await markEnded(existing.id);
+      return null;
+    }
+    const row = await openForIncident(incidentId);
+    if (!row || row.status !== "active" || !row.sessionId) return null;
     const r = await mint(row.sessionId);
     if (r.ok) return r.data;
-    // Smart SOS ended or lost this session (for example an admin ended it and the webhook did not arrive).
+    // A new SOS trigger: Smart SOS ended or lost the old session (for example an admin ended it and the webhook did not arrive).
     // The local row can still say "active", so open a fresh session now instead of leaving this SOS without live audio/video.
     if (r.status === 404 || r.status === 409) {
       const fresh = await openForIncident(incidentId, null, { forceNew: true });
@@ -233,25 +249,33 @@ export async function uploadClipForIncident(
     const row = await sessionRowForIncident(incidentId);
     if (!row || !row.sessionId) return { ok: false, status: 404, error: "No Smart SOS session for this incident." };
     const { base, key } = smartsosConfig();
-    // `seq` keeps clips in capture order; `Idempotency-Key` makes a retry of the same clip a no-op instead of a duplicate.
-    const qs = new URLSearchParams();
-    if (typeof opts.seq === "number" && Number.isInteger(opts.seq) && opts.seq >= 0) qs.set("seq", String(opts.seq));
-    if (kind === "video" && cam) qs.set("cam", cam.slice(0, 32));
-    const q = qs.size ? `?${qs.toString()}` : "";
     const headers: Record<string, string> = { "x-api-key": key, "content-type": contentType, accept: "application/json" };
     const idem = (opts.idempotencyKey ?? "").trim().slice(0, 120);
     if (idem) headers["Idempotency-Key"] = idem;
-    const r = await fetch(`${base}${SMART_SOS_PARTNER_PATH}/sessions/${encodeURIComponent(row.sessionId)}/${kind}${q}`, {
-      method: "POST",
-      headers,
-      body: buf, signal: AbortSignal.timeout(25_000), cache: "no-store",
-    });
-    const text = await r.text();
-    let data: unknown = null;
-    try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-    if (r.ok) return { ok: true };
-    const err = data && typeof data === "object" && "error" in data ? String((data as { error: unknown }).error) : `HTTP ${r.status}`;
-    return { ok: false, status: r.status, error: err.slice(0, 200) };
+    const hasSeq = typeof opts.seq === "number" && Number.isInteger(opts.seq) && opts.seq >= 0;
+    // `seq` keeps clips in capture order; `Idempotency-Key` makes a retry of the same clip a no-op instead of a duplicate.
+    const send = async (withSeq: boolean) => {
+      const qs = new URLSearchParams();
+      if (withSeq && hasSeq) qs.set("seq", String(opts.seq));
+      if (kind === "video" && cam) qs.set("cam", cam.slice(0, 32));
+      const q = qs.size ? `?${qs.toString()}` : "";
+      const r = await fetch(`${base}${SMART_SOS_PARTNER_PATH}/sessions/${encodeURIComponent(row.sessionId)}/${kind}${q}`, {
+        method: "POST",
+        headers,
+        body: buf, signal: AbortSignal.timeout(25_000), cache: "no-store",
+      });
+      const text = await r.text();
+      let data: unknown = null;
+      try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+      const err = data && typeof data === "object" && "error" in data ? String((data as { error: unknown }).error) : `HTTP ${r.status}`;
+      return { ok: r.ok, status: r.status, error: err };
+    };
+    let res = await send(hasSeq);
+    // A stale clip number (for example after the page reloaded into a still-open session) must not stop clip saving:
+    // retry once without seq so Smart SOS picks the next free number.
+    if (!res.ok && hasSeq && res.status === 409 && res.error === "chunk_conflict") res = await send(false);
+    if (res.ok) return { ok: true };
+    return { ok: false, status: res.status, error: res.error.slice(0, 200) };
   } catch (e) {
     const err = e as Error;
     return { ok: false, status: 0, error: err.name === "TimeoutError" || err.name === "AbortError" ? "Smart SOS timed out" : err.message };
@@ -269,7 +293,13 @@ export async function pushLocationForIncident(incidentId: string, lat: number, l
     const r = await ssosFetch<{ ok: boolean }>(`${SMART_SOS_PARTNER_PATH}/sessions/${encodeURIComponent(row.sessionId)}/location`, {
       body: { lat, lng: lon, ...(typeof acc === "number" && Number.isFinite(acc) ? { acc } : {}) }, timeoutMs: 4000,
     });
-    if (!r.ok) return false;
+    if (!r.ok) {
+      // Smart SOS ended the session (for example an admin stop) and the webhook was missed: stop sending.
+      if (r.status === 404 || r.status === 409) {
+        await db.update(schema.smartSosSessions).set({ status: "ended", endedAt: now, endedBy: "smart-sos", updatedAt: now }).where(eq(schema.smartSosSessions.id, row.id));
+      }
+      return false;
+    }
     await db.update(schema.smartSosSessions).set({ lat, lon, lastLocationAt: now, updatedAt: now }).where(eq(schema.smartSosSessions.id, row.id));
     return true;
   } catch { return false; }

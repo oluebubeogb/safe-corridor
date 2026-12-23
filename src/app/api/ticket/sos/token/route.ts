@@ -21,7 +21,7 @@ export async function POST(req: Request) {
   const active = await db.select({ id: schema.incidents.id }).from(schema.incidents)
     .where(and(eq(schema.incidents.tripId, row.tripId), eq(schema.incidents.trigger, "passenger_panic"), inArray(schema.incidents.status, ["open", "acknowledged", "confirmed"]))).limit(1);
   if (!active.length) return NextResponse.json({ error: "No open SOS" }, { status: 404 });
-  const smart = await publisherForIncident(active[0]!.id, `ticket-${b.data.pid.slice(0, 8)}`);
+  const smart = await publisherForIncident(active[0]!.id, `ticket-${b.data.pid.slice(0, 8)}`, { reopen: false });
   if (!smart) return NextResponse.json({ error: "Live stream is not available." }, { status: 409 });
   return NextResponse.json({ ok: true, livekit: smart });
 }

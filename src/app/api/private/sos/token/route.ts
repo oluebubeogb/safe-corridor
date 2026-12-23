@@ -27,7 +27,7 @@ export async function POST(req: Request) {
   if (!own) return NextResponse.json({ ok: false, error: "Not found" }, { status: 404 });
   const incidentId = await activeIncidentIdForTrip(tripId);
   if (!incidentId) return NextResponse.json({ ok: false, error: "No open SOS" }, { status: 404 });
-  const smart = await publisherForIncident(incidentId, `private-${phoneHash.slice(0, 12)}`);
+  const smart = await publisherForIncident(incidentId, `private-${phoneHash.slice(0, 12)}`, { reopen: false });
   if (!smart) return NextResponse.json({ ok: false, error: "Live stream is not available." }, { status: 409 });
   return NextResponse.json({ ok: true, livekit: smart });
 }
