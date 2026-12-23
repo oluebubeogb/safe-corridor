@@ -79,7 +79,8 @@ export function SosLivePublisher({ token, location, upload, renew }: {
         try {
           const r = await fetch(url, { method: "POST", body: fd });
           if (r.ok) return;
-          console.warn("[sos] clip upload failed", kind, r.status);
+          const detail = await r.text().catch(() => "");
+          console.warn("[sos] clip upload failed", kind, r.status, detail.slice(0, 200));
           if (r.status < 500 && r.status !== 408 && r.status !== 429) return;
         } catch (e) { console.warn("[sos] clip upload error", kind, e); }
         await new Promise((res) => setTimeout(res, 1500 * (attempt + 1)));
