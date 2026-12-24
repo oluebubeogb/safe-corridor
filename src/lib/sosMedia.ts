@@ -1,12 +1,32 @@
 import { NextResponse } from "next/server";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { uploadClipForIncident } from "@/lib/smartsos";
+import { SMART_SOS_TRIGGERS, uploadClipForIncident } from "@/lib/smartsos";
 
-/** Open SOS incident on a trip, if any. */
+const OPEN_STATUS = ["open", "acknowledged", "confirmed"] as const;
+
+/**
+ * Open SOS incident on a trip, if any. A trip can hold more than one open incident (for example a zone warning plus a
+ * passenger panic), so clips and token renewal must go to the SOS incident that has the live Smart SOS session, never to
+ * the first open row: the wrong row has no session, so the clip is refused and lost.
+ */
 export async function activeIncidentIdForTrip(tripId: string): Promise<string | null> {
+  const [session] = await db.select({ id: schema.smartSosSessions.incidentId })
+    .from(schema.smartSosSessions)
+    .innerJoin(schema.incidents, eq(schema.incidents.id, schema.smartSosSessions.incidentId))
+    .where(and(
+      eq(schema.incidents.tripId, tripId), inArray(schema.incidents.status, [...OPEN_STATUS]),
+      inArray(schema.incidents.trigger, SMART_SOS_TRIGGERS), eq(schema.smartSosSessions.status, "active"),
+    ))
+    .orderBy(desc(schema.smartSosSessions.startedAt)).limit(1);
+  if (session) return session.id;
+  // No live session yet (it can still be opening): take the newest open SOS incident of the trip.
   const [row] = await db.select({ id: schema.incidents.id }).from(schema.incidents)
-    .where(and(eq(schema.incidents.tripId, tripId), inArray(schema.incidents.status, ["open", "acknowledged", "confirmed"]))).limit(1);
+    .where(and(
+      eq(schema.incidents.tripId, tripId), inArray(schema.incidents.status, [...OPEN_STATUS]),
+      inArray(schema.incidents.trigger, SMART_SOS_TRIGGERS),
+    ))
+    .orderBy(desc(schema.incidents.createdAt)).limit(1);
   return row?.id ?? null;
 }
 

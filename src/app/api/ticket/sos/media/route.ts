@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { checkTicketToken } from "@/lib/crypto";
 import { allowShared } from "@/lib/rateLimit";
@@ -18,7 +18,8 @@ export async function POST(req: Request) {
   const [row] = await db.select({ trip: schema.trips }).from(schema.passengers).innerJoin(schema.trips, eq(schema.trips.id, schema.passengers.tripId)).where(eq(schema.passengers.id, pid));
   if (!row) return NextResponse.json({ ok: false, error: "Invalid ticket" }, { status: 401 });
   const active = await db.select({ id: schema.incidents.id }).from(schema.incidents)
-    .where(and(eq(schema.incidents.tripId, row.trip.id), eq(schema.incidents.trigger, "passenger_panic"), inArray(schema.incidents.status, ["open", "acknowledged", "confirmed"]))).limit(1);
+    .where(and(eq(schema.incidents.tripId, row.trip.id), eq(schema.incidents.trigger, "passenger_panic"), inArray(schema.incidents.status, ["open", "acknowledged", "confirmed"])))
+    .orderBy(desc(schema.incidents.createdAt)).limit(1);
   if (!active.length) return NextResponse.json({ ok: false, error: "No open SOS" }, { status: 404 });
   return uploadClipFromForm(active[0]!.id, form, new URL(req.url).searchParams.get("cam"));
 }
